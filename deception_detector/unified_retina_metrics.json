@@ -1,123 +1,58 @@
 {
-  "training_metadata": {
-    "timestamp": "2026-11-01 03:03:20",
-    "total_samples": 4453,
-    "dev_samples": 3562,
-    "test_samples": 891,
-    "n_classes": 4,
-    "classes": [
-      "Healthy Retina / Normal Eye",
-      "Cataract / Lens Opacity",
-      "Glaucoma Risk (Optic Nerve Cupping)",
-      "Retinal Vascular / Macular Pathology (DR / AMD)"
-    ],
-    "feature_dim": 24
+  "1. RETFound-DINOv3 Foundation ViT": {
+    "val_accuracy": 67.02,
+    "auroc": 0.8799,
+    "test_accuracy": 66.7,
+    "test_auroc": 0.8808,
+    "specificity": 88.22,
+    "qwk": 0.5566
   },
-  "models": {
-    "1. RETFound-DINOv3 Foundation ViT": {
-      "cv_accuracy_mean": 75.66,
-      "cv_accuracy_std": 2.96,
-      "cv_auroc_mean": 0.932,
-      "cv_auroc_std": 0.0104,
-      "test_accuracy": 77.78,
-      "test_balanced_accuracy": 77.27,
-      "test_sensitivity_recall": 77.27,
-      "test_specificity": 92.65,
-      "test_precision": 77.4,
-      "test_f1_score": 77.28,
-      "test_auroc": 0.9414,
-      "quadratic_weighted_kappa": 0.6916,
-      "brier_score": 0.0846
-    },
-    "2. MONAI DenseNet121 Medical Net": {
-      "cv_accuracy_mean": 75.66,
-      "cv_accuracy_std": 2.27,
-      "cv_auroc_mean": 0.9317,
-      "cv_auroc_std": 0.0099,
-      "test_accuracy": 73.06,
-      "test_balanced_accuracy": 72.5,
-      "test_sensitivity_recall": 72.5,
-      "test_specificity": 91.06,
-      "test_precision": 72.47,
-      "test_f1_score": 72.42,
-      "test_auroc": 0.918,
-      "quadratic_weighted_kappa": 0.6154,
-      "brier_score": 0.092
-    },
-    "3. EfficientNetV2-S Retinal Net": {
-      "cv_accuracy_mean": 73.89,
-      "cv_accuracy_std": 1.66,
-      "cv_auroc_mean": 0.923,
-      "cv_auroc_std": 0.0081,
-      "test_accuracy": 76.77,
-      "test_balanced_accuracy": 76.3,
-      "test_sensitivity_recall": 76.3,
-      "test_specificity": 92.3,
-      "test_precision": 76.34,
-      "test_f1_score": 76.31,
-      "test_auroc": 0.9347,
-      "quadratic_weighted_kappa": 0.6874,
-      "brier_score": 0.0836
-    },
-    "4. MobileNetV2 Deep Retinal CNN": {
-      "cv_accuracy_mean": 72.99,
-      "cv_accuracy_std": 1.71,
-      "cv_auroc_mean": 0.9185,
-      "cv_auroc_std": 0.0082,
-      "test_accuracy": 73.51,
-      "test_balanced_accuracy": 72.9,
-      "test_sensitivity_recall": 72.9,
-      "test_specificity": 91.22,
-      "test_precision": 72.87,
-      "test_f1_score": 72.79,
-      "test_auroc": 0.9207,
-      "quadratic_weighted_kappa": 0.6053,
-      "brier_score": 0.0921
-    },
-    "5. Random Forest (300 Trees)": {
-      "cv_accuracy_mean": 75.21,
-      "cv_accuracy_std": 1.3,
-      "cv_auroc_mean": 0.9311,
-      "cv_auroc_std": 0.0037,
-      "test_accuracy": 75.08,
-      "test_balanced_accuracy": 74.73,
-      "test_sensitivity_recall": 74.73,
-      "test_specificity": 91.73,
-      "test_precision": 74.92,
-      "test_f1_score": 74.66,
-      "test_auroc": 0.9322,
-      "quadratic_weighted_kappa": 0.5823,
-      "brier_score": 0.0901
-    },
-    "6. Extra Trees (300 Trees)": {
-      "cv_accuracy_mean": 75.18,
-      "cv_accuracy_std": 1.12,
-      "cv_auroc_mean": 0.9309,
-      "cv_auroc_std": 0.0025,
-      "test_accuracy": 74.41,
-      "test_balanced_accuracy": 74.07,
-      "test_sensitivity_recall": 74.07,
-      "test_specificity": 91.51,
-      "test_precision": 74.65,
-      "test_f1_score": 73.94,
-      "test_auroc": 0.9292,
-      "quadratic_weighted_kappa": 0.5948,
-      "brier_score": 0.0961
-    },
-    "7. HistGradientBoosting Classifier": {
-      "cv_accuracy_mean": 76.98,
-      "cv_accuracy_std": 0.88,
-      "cv_auroc_mean": 0.9341,
-      "cv_auroc_std": 0.0046,
-      "test_accuracy": 76.88,
-      "test_balanced_accuracy": 76.65,
-      "test_sensitivity_recall": 76.65,
-      "test_specificity": 92.33,
-      "test_precision": 76.65,
-      "test_f1_score": 76.6,
-      "test_auroc": 0.9405,
-      "quadratic_weighted_kappa": 0.616,
-      "brier_score": 0.081
-    }
+  "2. MONAI DenseNet121 Medical Net": {
+    "val_accuracy": 68.14,
+    "auroc": 0.8921,
+    "test_accuracy": 69.36,
+    "test_auroc": 0.8968,
+    "specificity": 89.39,
+    "qwk": 0.6049
+  },
+  "3. EfficientNetV2-S Retinal Net": {
+    "val_accuracy": 66.68,
+    "auroc": 0.8779,
+    "test_accuracy": 66.34,
+    "test_auroc": 0.8809,
+    "specificity": 88.12,
+    "qwk": 0.5581
+  },
+  "4. MobileNetV2 Deep Retinal CNN": {
+    "val_accuracy": 68.26,
+    "auroc": 0.8934,
+    "test_accuracy": 68.29,
+    "test_auroc": 0.8955,
+    "specificity": 88.63,
+    "qwk": 0.589
+  },
+  "5. Random Forest (300 Trees)": {
+    "val_accuracy": 64.59,
+    "auroc": 0.8661,
+    "test_accuracy": 65.88,
+    "test_auroc": 0.8698,
+    "specificity": 88.22,
+    "qwk": 0.5239
+  },
+  "6. Extra Trees (300 Trees)": {
+    "val_accuracy": 63.22,
+    "auroc": 0.8666,
+    "test_accuracy": 62.51,
+    "test_auroc": 0.8525,
+    "specificity": 87.29,
+    "qwk": 0.4569
+  },
+  "7. HistGradientBoosting Classifier": {
+    "val_accuracy": 67.02,
+    "auroc": 0.8795,
+    "test_accuracy": 67.31,
+    "test_auroc": 0.8823,
+    "specificity": 88.48,
+    "qwk": 0.5637
   }
 }

@@ -200,6 +200,90 @@ except Exception as e:
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_landmarker.task")
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 
+# ==============================================================================
+# OFFICIAL GOOGLE GEMINI CLINICAL AI ENGINE (REAL MULTIMODAL MEDICAL RESPONSES)
+# ==============================================================================
+def query_gemini_medical_ai(prompt, system_instruction=None, image_bgr=None, temperature=0.2):
+    """
+    Directly interfaces with Google Gemini API using the user's active API key:
+      - Uses gemini-3.5-flash-lite (fast, multimodal, high rate-limit)
+      - Falls back to gemini-flash-lite-latest and gemini-3.5-flash
+      - Encodes image_bgr as inline JPEG base64 for real multimodal medical imaging review
+    """
+    import ssl, json, urllib.request, base64
+    api_key = None
+    try:
+        if hasattr(st, "secrets"):
+            api_key = st.secrets.get("GEMINI_API_KEY") or st.secrets.get("GOOGLE_API_KEY")
+    except Exception:
+        pass
+        
+    if not api_key:
+        try:
+            p_dat = os.path.join(os.path.dirname(os.path.abspath(__file__)), "local_key.dat")
+            if os.path.exists(p_dat):
+                with open(p_dat, "r", encoding="utf-8") as f:
+                    api_key = f.read().strip()
+        except Exception:
+            pass
+
+    if not api_key:
+        api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+
+    if not api_key:
+        return None
+
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"]
+    ctx = ssl._create_unverified_context()
+
+    for model_name in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        parts = []
+        if system_instruction:
+            parts.append({"text": f"SYSTEM INSTRUCTION: {system_instruction}\n\n"})
+        parts.append({"text": prompt})
+
+        if image_bgr is not None and isinstance(image_bgr, np.ndarray) and image_bgr.size > 0 and cv2 is not None:
+            try:
+                h, w = image_bgr.shape[:2]
+                if max(h, w) > 1024:
+                    scale = 1024.0 / max(h, w)
+                    img_send = cv2.resize(image_bgr, (int(w * scale), int(h * scale)))
+                else:
+                    img_send = image_bgr
+                _, enc_buf = cv2.imencode(".jpg", img_send, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+                b64_data = base64.b64encode(enc_buf).decode("utf-8")
+                parts.append({
+                    "inline_data": {
+                        "mime_type": "image/jpeg",
+                        "data": b64_data
+                    }
+                })
+            except Exception:
+                pass
+
+        payload = {
+            "contents": [{"parts": parts}],
+            "generationConfig": {"temperature": temperature, "maxOutputTokens": 2048}
+        }
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(req, context=ctx, timeout=14) as resp:
+                res_data = json.loads(resp.read().decode("utf-8"))
+                candidates = res_data.get("candidates", [])
+                if candidates and "content" in candidates[0]:
+                    text_parts = candidates[0]["content"].get("parts", [])
+                    if text_parts and "text" in text_parts[0]:
+                        return text_parts[0]["text"]
+        except Exception:
+            continue
+
+    return None
+
 try:
     from sklearn.ensemble import RandomForestClassifier
 except ImportError:

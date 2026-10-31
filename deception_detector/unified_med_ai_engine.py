@@ -736,6 +736,10 @@ def segment_retina_sam2_yolo11(img_bgr):
             "sam2_yolo11_rgb": canvas,
             "vessel_density_pct": 0.0,
             "cdr_ratio": 0.0,
+            "optic_disc_radius": 0,
+            "optic_cup_radius": 0,
+            "macula_center": (w // 2, h // 2),
+            "optic_disc_center": (w // 2, h // 2),
             "hemorrhage_count": 0,
             "exudate_count": 0
         }
@@ -918,11 +922,12 @@ def generate_gradcam_pp(img_bgr):
     cv2.putText(overlay_rgb, f"GradCAM++ Peak: {peak_zone[:17]} ({peak_val:.1f}%)", (8, 18),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.40, (255, 255, 255), 1, cv2.LINE_AA)
 
+    sorted_zones = sorted(q_scores.items(), key=lambda x: x[1], reverse=True)
+    second_zone = sorted_zones[1] if len(sorted_zones) > 1 else (peak_zone, peak_val)
     explanation = (
         f"GradCAM++ 2nd/3rd-order gradient attribution localized primary neural attention in the "
-        f"{peak_zone} ({peak_val:.1f}% activation), followed by Central Macula/Pupil Core "
-        f"({q_scores['Central Macula & Pupil Core']:.1f}%) and Superior-Nasal/Optic Rim "
-        f"({q_scores['Superior-Nasal / Optic Rim']:.1f}%). Hotspots (red/yellow) denote high-leverage "
+        f"{peak_zone} ({peak_val:.1f}% activation), followed by {second_zone[0]} "
+        f"({second_zone[1]:.1f}%). Hotspots (red/yellow) denote high-leverage "
         f"vascular caliber, cup-to-disc rim contrast, and media scatter features."
     )
     return overlay_rgb, round(float(np.mean(cam) * 100.0), 1), explanation, q_scores
@@ -1684,7 +1689,7 @@ def run_full_retina_pipeline(img_bgr, biomarker_vec_12=None, suite=None):
         ),
         "6. Optic Disc Analysis": make_task_entry(
             od_prob, se_base, 35.0, 60.0,
-            f"Optic Disc Radius: {seg['optic_disc_radius']} px, Cup Radius: {seg['optic_cup_radius']} px, CDR: {cdr:.2f}."
+            f"Optic Disc Radius: {seg.get('optic_disc_radius', 0)} px, Cup Radius: {seg.get('optic_cup_radius', 0)} px, CDR: {cdr:.2f}."
         ),
         "7. Vessel Segmentation": make_task_entry(
             vs_prob, se_base, 35.0, 62.0,
@@ -1740,7 +1745,7 @@ def run_full_retina_pipeline(img_bgr, biomarker_vec_12=None, suite=None):
         "plot_paths": suite.get("plot_paths", {}),
         "tensorrt_onnx_active": ort_sess is not None,
         "benchmarks": BENCHMARK_STANDARDS,
-        "hardware": suite["hardware"],
+        "hardware": suite.get("hardware", detect_hardware_accelerator()),
         "latency_ms": latency_ms
     }
 
