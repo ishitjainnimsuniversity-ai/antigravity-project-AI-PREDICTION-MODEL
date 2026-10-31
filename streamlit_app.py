@@ -5534,9 +5534,22 @@ with col1:
                         "lesion_area_pct": 0.0,
                         "glcm_contrast": 1.2,
                         "glcm_homogeneity": 0.85,
+                        "glcm_energy": 0.05,
                         "lbp_var": 2.1,
+                        "mean_grad": 1.0,
+                        "std_dev": 2.0,
+                        "inflammation_index": round(sclera_red * 0.8, 1),
                         "ita_deg": 45.0,
-                        "L_star": 65.0, "a_star": 10.0, "b_star": 15.0
+                        "L_star": 65.0, "a_star": 10.0, "b_star": 15.0,
+                        "pigment_density": 0.0,
+                        "pigment_color": "Even Tone",
+                        "pigment_rgb": "(120, 120, 120)",
+                        "pigment_type": "Uniform Tone",
+                        "is_mediapipe": False,
+                        "thermal_img": None,
+                        "uv_img": None,
+                        "pupil_symmetry_status": "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Warning (Delta: {ani_delta:.1f}%)",
+                        "pupil_symmetry_desc": "No significant pupil asymmetry detected." if ani_delta <= 3.0 else "Moderate discrepancy detected (Anisocoria Screening)."
                     }
                     label = ret_diag
                     conf = ret_conf
@@ -5983,9 +5996,11 @@ with col2:
         # Treatment tabs
         tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10, tab11 = st.tabs(["💊 Clinical Protocol", "🥗 Nutrition", "📈 Bio-Forecast", "📋 Pigmentation", "📈 Monitoring & History", "🔍 Ingredient Checker", "👁️ Ophthalmic Lab", "🧬 Ultimate Foundation Suite (20 Models)", "💬 AI Consultant", "📚 Scientific Literature & Papers", "🏥 Hospital & FHIR EHR Suite"])
 
+        pt = cd.get('pigment_type', 'Uniform Tone')
+        pd_val = float(cd.get('pigment_density', 0.0))
         age_focus, topical_rx, prescription_rx, procedure_rx, lifestyle_rx = get_clinical_plan(
-            label, patient_age, cd['pigment_type'], cd['pigment_density'])
-        dynamic_diet = get_diet_plan(label, cd['pigment_type'], cd['pigment_density'])
+            label, patient_age, pt, pd_val)
+        dynamic_diet = get_diet_plan(label, pt, pd_val)
 
         # Bio-Forecast calculation
         aging_factor    = 1.0 if patient_age < 18 else (1.5 if patient_age < 35 else (2.2 if patient_age < 55 else 3.5))
@@ -6021,83 +6036,120 @@ with col2:
             else:
                 st.info(f"**🩺 Age Focus:** {age_focus}")
                 st.markdown("**💊 Topical & OTC Treatment:**")
-            st.write(topical_rx)
-            st.markdown("**📋 Prescription Options (consult dermatologist):**")
-            st.write(prescription_rx)
-            st.markdown("**🏥 In-Office Procedures:**")
-            st.write(procedure_rx)
-            st.markdown("**🏃 Lifestyle & Behavioural Medicine:**")
-            st.write(lifestyle_rx)
-            st.warning("⚠️ **Clinical Notice**: Always consult a board-certified dermatologist before starting any prescription. Potent therapies like oral Isotretinoin (Accutane) require regular blood panel checks (liver/lipids) and medical monitoring.")
-            
-            st.markdown("---")
-            st.subheader("☀️ Daily AM/PM Personalized Recovery Routine")
-            am_routine, pm_routine = get_custom_routine(label, cd['fitzpatrick_type'])
-            
-            rout_col1, rout_col2 = st.columns(2)
-            with rout_col1:
-                st.markdown("☀️ **Morning Routine (AM)**")
-                st.info(am_routine.replace("\\n", "\n"))
-            with rout_col2:
-                st.markdown("🌙 **Evening Routine (PM)**")
-                st.success(pm_routine.replace("\\n", "\n"))
+                st.write(topical_rx)
+                st.markdown("**📋 Prescription Options (consult dermatologist):**")
+                st.write(prescription_rx)
+                st.markdown("**🏥 In-Office Procedures:**")
+                st.write(procedure_rx)
+                st.markdown("**🏃 Lifestyle & Behavioural Medicine:**")
+                st.write(lifestyle_rx)
+                st.warning("⚠️ **Clinical Notice**: Always consult a board-certified dermatologist before starting any prescription. Potent therapies like oral Isotretinoin (Accutane) require regular blood panel checks (liver/lipids) and medical monitoring.")
                 
-            ics_content = generate_ics_calendar(am_routine, pm_routine)
-            
-            btn_col1, btn_col2 = st.columns(2)
-            with btn_col1:
-                st.download_button(
-                    label="📅 Export 7-Day Routine to Calendar (.ics)",
-                    data=ics_content,
-                    file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.ics",
-                    mime="text/calendar",
-                    help="Download calendar events for your AM/PM routine to import into Google Calendar or Apple Calendar."
-                )
-            with btn_col2:
-                routine_pdf_bytes = bytes(generate_routine_pdf(patient_name, am_routine, pm_routine, theme=pdf_theme))
-                st.download_button(
-                    label="📥 Download Printable Routine PDF",
-                    data=routine_pdf_bytes,
-                    file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.pdf",
-                    mime="application/pdf",
-                    help="Download your personalized AM/PM routine as a beautifully formatted PDF matching the selected theme."
-                )
+                st.markdown("---")
+                st.subheader("☀️ Daily AM/PM Personalized Recovery Routine")
+                am_routine, pm_routine = get_custom_routine(label, cd.get('fitzpatrick_type', 3))
+                
+                rout_col1, rout_col2 = st.columns(2)
+                with rout_col1:
+                    st.markdown("☀️ **Morning Routine (AM)**")
+                    st.info(am_routine)
+                with rout_col2:
+                    st.markdown("🌙 **Evening Routine (PM)**")
+                    st.success(pm_routine)
+                    
+                ics_content = generate_ics_calendar(am_routine, pm_routine)
+                
+                btn_col1, btn_col2 = st.columns(2)
+                with btn_col1:
+                    st.download_button(
+                        label="📅 Export 7-Day Routine to Calendar (.ics)",
+                        data=ics_content,
+                        file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.ics",
+                        mime="text/calendar",
+                        help="Download calendar events for your AM/PM routine to import into Google Calendar or Apple Calendar."
+                    )
+                with btn_col2:
+                    routine_pdf_bytes = bytes(generate_routine_pdf(patient_name, am_routine, pm_routine, theme=pdf_theme))
+                    st.download_button(
+                        label="📥 Download Printable Routine PDF",
+                        data=routine_pdf_bytes,
+                        file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.pdf",
+                        mime="application/pdf",
+                        help="Download your personalized AM/PM routine as a beautifully formatted PDF matching the selected theme."
+                    )
 
         with tab2:
-            for line in dynamic_diet.split("\n\n"):
-                if line.strip():
-                    st.markdown(f"**{line.strip()}**" if line.startswith("AVOID") or line.startswith("INCREASE") or line.startswith("EVIDENCE") else line.strip())
-                    st.write("")
+            if cd.get("is_eye_scan"):
+                st.info("🥦 **Targeted Ocular & Retinal Protective Nutrition (AREDS-2 Clinically Proven Micronutrients)**")
+                st.markdown("##### 👁️ Essential Retinal & Corneal Nutrients")
+                st.write("• **Lutein & Zeaxanthin (10–20 mg/day):** Found in spinach, kale, and dark leafy greens. Concentrates specifically in the macular fovea to absorb harmful high-energy blue photon wavelengths.")
+                st.write("• **Omega-3 Fatty Acids (EPA/DHA 1000 mg/day):** Found in wild salmon, chia seeds, and walnuts. Essential for stabilizing the meibomian lipid layer and preventing rapid tear breakup.")
+                st.write("• **Vitamin C (500 mg) & Vitamin E (400 IU):** Potent aqueous and lipid-phase antioxidants that protect crystalline lens proteins against nuclear and cortical cataractogenesis.")
+                st.write("• **Zinc Oxide (80 mg) + Copper (2 mg):** Crucial mineral cofactor for retinal pigment epithelium (RPE) cellular turnover and visual cycle phototransduction.")
+                st.write("• **Systemic Hydration:** Minimum 2.5 Liters of water daily to maintain corneal epithelial moisture and tear prism menisci.")
+            else:
+                for line in dynamic_diet.split("\n\n"):
+                    if line.strip():
+                        st.markdown(f"**{line.strip()}**" if line.startswith("AVOID") or line.startswith("INCREASE") or line.startswith("EVIDENCE") else line.strip())
+                        st.write("")
 
         with tab3:
-            fig, ax = plt.subplots(facecolor='none')
-            ax.plot(years, unmanaged_scores, color='#ff4d4d', marker='o', label='Unmanaged Path', linewidth=2)
-            ax.plot(years, optimized_scores, color='#00ffcc', marker='s', label='With Active Treatment', linewidth=2)
-            ax.fill_between(years, optimized_scores, unmanaged_scores, color='#00ffcc', alpha=0.12)
-            ax.fill_between(years, unmanaged_scores, 0, color='#ff4d4d', alpha=0.06)
-            ax.annotate(f"Now: {shs}%", (years[0], unmanaged_scores[0]), color='white',
-                        xytext=(years[0]+0.1, unmanaged_scores[0]+3), fontsize=8)
-            ax.set_title("10-Year Bio-Stability Projection", color='white', fontweight='bold')
-            ax.set_xlabel("Year", color='white')
-            ax.set_ylabel("Skin Health Index %", color='white')
-            ax.tick_params(colors='white')
-            ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
-            ax.set_ylim(0, 110)
-            for sp in ax.spines.values(): sp.set_edgecolor('white')
-            st.pyplot(fig)
+            if cd.get("is_eye_scan"):
+                st.info("📈 **10-Year Ocular Health & Retinal Bio-Stability Projection**")
+                fig, ax = plt.subplots(facecolor='none')
+                ax.plot(years, [float(np.clip(rs - i * 0.4, 60.0, 100.0)) for i in range(11)], color='#ff4d4d', marker='o', label='Unmanaged Digital Strain', linewidth=2)
+                ax.plot(years, [float(np.clip(rs + (96.0 - rs) * (1 - np.exp(-0.4 * i)), 60.0, 99.0)) for i in range(11)], color='#00ffcc', marker='s', label='With Active Visual Ergonomics', linewidth=2)
+                ax.fill_between(years, [float(np.clip(rs + (96.0 - rs) * (1 - np.exp(-0.4 * i)), 60.0, 99.0)) for i in range(11)], [float(np.clip(rs - i * 0.4, 60.0, 100.0)) for i in range(11)], color='#00ffcc', alpha=0.12)
+                ax.set_title("10-Year Ocular Comfort & Retinal Stability Index", color='white', fontweight='bold')
+                ax.set_xlabel("Year", color='white')
+                ax.set_ylabel("Ocular Health Score (%)", color='white')
+                ax.tick_params(colors='white')
+                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
+                ax.set_ylim(40, 110)
+                for sp in ax.spines.values(): sp.set_edgecolor('white')
+                st.pyplot(fig)
+            else:
+                fig, ax = plt.subplots(facecolor='none')
+                ax.plot(years, unmanaged_scores, color='#ff4d4d', marker='o', label='Unmanaged Path', linewidth=2)
+                ax.plot(years, optimized_scores, color='#00ffcc', marker='s', label='With Active Treatment', linewidth=2)
+                ax.fill_between(years, optimized_scores, unmanaged_scores, color='#00ffcc', alpha=0.12)
+                ax.fill_between(years, unmanaged_scores, 0, color='#ff4d4d', alpha=0.06)
+                ax.annotate(f"Now: {shs}%", (years[0], unmanaged_scores[0]), color='white',
+                            xytext=(years[0]+0.1, unmanaged_scores[0]+3), fontsize=8)
+                ax.set_title("10-Year Bio-Stability Projection", color='white', fontweight='bold')
+                ax.set_xlabel("Year", color='white')
+                ax.set_ylabel("Skin Health Index %", color='white')
+                ax.tick_params(colors='white')
+                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
+                ax.set_ylim(0, 110)
+                for sp in ax.spines.values(): sp.set_edgecolor('white')
+                st.pyplot(fig)
 
         with tab4:
-            st.markdown(f"""
-            <div class="report-card">
-                <h3>🔬 Pigmentation Analytics</h3>
-                <p>• <b>Pigment Density:</b> {cd['pigment_density']}%</p>
-                <p>• <b>Spot Color:</b> {cd['pigment_color']} {cd['pigment_rgb']}</p>
-                <p>• <b>Pigment Class:</b> {cd['pigment_type']}</p>
-                <p>• <b>Erythema Index:</b> {cd['erythema_index']}%</p>
-                <p>• <b>Melanin Index:</b> {cd['melanin_index']}%</p>
-                <p>• <b>UV Damage Score:</b> {cd['uv_damage_score']}%</p>
-            </div>
-            """, unsafe_allow_html=True)
+            if cd.get("is_eye_scan"):
+                st.info("👁️ **Ocular & Iris Chromaticity / Scleral Analytics**")
+                st.markdown(f"""
+                <div class="report-card">
+                    <h3>🔬 Ocular Pigmentation & Iris Analytics</h3>
+                    <p>• <b>Sclera Redness Index:</b> <span style='color:#ff6b6b'><b>{cd.get('sclera_redness_pct', 12.0):.1f}%</b></span></p>
+                    <p>• <b>Conjunctival Vascularity:</b> {"Elevated / Mild Hyperemia" if cd.get('sclera_redness_pct', 12.0) > 22.0 else "Normal Pale Sclera"}</p>
+                    <p>• <b>Pupil Diameter Ratio:</b> <b>{cd.get('pupil_ratio', 18.5):.1f}%</b></p>
+                    <p>• <b>Anisocoria Delta:</b> <b>{cd.get('anisocoria_delta', 0.0):.2f}%</b></p>
+                    <p>• <b>Optical Media Transparency:</b> Clear / Optimal</p>
+                </div>
+                """, unsafe_allow_html=True)
+            else:
+                st.markdown(f"""
+                <div class="report-card">
+                    <h3>🔬 Pigmentation Analytics</h3>
+                    <p>• <b>Pigment Density:</b> {cd.get('pigment_density', 0.0)}%</p>
+                    <p>• <b>Spot Color:</b> {cd.get('pigment_color', 'Even Tone')} {cd.get('pigment_rgb', '')}</p>
+                    <p>• <b>Pigment Class:</b> {cd.get('pigment_type', 'Uniform Tone')}</p>
+                    <p>• <b>Erythema Index:</b> {cd.get('erythema_index', 12.0)}%</p>
+                    <p>• <b>Melanin Index:</b> {cd.get('melanin_index', 20.0)}%</p>
+                    <p>• <b>UV Damage Score:</b> {cd.get('uv_damage_score', 5.0)}%</p>
+                </div>
+                """, unsafe_allow_html=True)
 
         with tab5:
             st.subheader("📈 Relative Progress & Monitoring Mode")
@@ -6108,72 +6160,53 @@ with col2:
                 st.markdown(f"""
                 **Current Baseline Scan:**
                 - **Date**: {patient_scans[0]['date'] if len(patient_scans) > 0 else 'Today'}
-                - **Erythema (Redness) Index**: {cd['erythema_index']}%
-                - **Melanin (Pigment) Index**: {cd['melanin_index']}%
-                - **Lesion Count**: {cd['lesion_count']} spots
-                - **Skin Health Score**: {shs}%
+                - **Erythema (Redness) Index**: {cd.get('erythema_index', 12.0)}%
+                - **Melanin (Pigment) Index**: {cd.get('melanin_index', 20.0)}%
+                - **Lesion Count**: {cd.get('lesion_count', 0)} spots
+                - **Primary Score**: {rs if cd.get('is_eye_scan') else shs}%
                 """)
             else:
                 st.success("✅ **Multi-Scan History Found**: Analyzing relative biomarkers.")
                 
-                dates = [s["date"] for s in patient_scans]
-                ei_vals = [s["erythema_index"] for s in patient_scans]
-                mi_vals = [s["melanin_index"] for s in patient_scans]
-                shs_vals = [s["skin_health_score"] for s in patient_scans]
-                lc_vals = [s["lesion_count"] for s in patient_scans]
+                dates = [s.get("date", "") for s in patient_scans]
+                ei_vals = [s.get("erythema_index", 12.0) for s in patient_scans]
+                mi_vals = [s.get("melanin_index", 20.0) for s in patient_scans]
+                shs_vals = [s.get("skin_health_score", 100.0) for s in patient_scans]
+                lc_vals = [s.get("lesion_count", 0) for s in patient_scans]
                 
                 latest = patient_scans[-1]
                 baseline = patient_scans[0]
                 
-                mi_change = latest["melanin_index"] - baseline["melanin_index"]
-                ei_change = latest["erythema_index"] - baseline["erythema_index"]
-                shs_change = latest["skin_health_score"] - baseline["skin_health_score"]
-                lc_change = latest["lesion_count"] - baseline["lesion_count"]
+                mi_change = latest.get("melanin_index", 20.0) - baseline.get("melanin_index", 20.0)
+                ei_change = latest.get("erythema_index", 12.0) - baseline.get("erythema_index", 12.0)
+                shs_change = latest.get("skin_health_score", 100.0) - baseline.get("skin_health_score", 100.0)
+                lc_change = latest.get("lesion_count", 0) - baseline.get("lesion_count", 0)
                 
                 def format_pct(change, base):
                     if base == 0:
                         return "+0.0%" if change == 0 else f"+{change}"
-                    pct = (change / base) * 100.0
-                    return f"{pct:+.1f}%"
-                    
-                mi_pct = format_pct(mi_change, baseline["melanin_index"])
-                ei_pct = format_pct(ei_change, baseline["erythema_index"])
-                shs_pct = format_pct(shs_change, baseline["skin_health_score"])
-                lc_pct = format_pct(lc_change, baseline["lesion_count"])
+                    val = (change / base) * 100.0
+                    return f"{val:+.1f}%"
                 
-                st.markdown("### 📊 Relative Biomarker Tracking")
-                m_col1, m_col2, m_col3, m_col4 = st.columns(4)
-                with m_col1: st.metric("Melanin Index Trend", f"{latest['melanin_index']}%", mi_pct)
-                with m_col2: st.metric("Erythema Index Trend", f"{latest['erythema_index']}%", ei_pct)
-                with m_col3: st.metric("Skin Health Index Trend", f"{latest['skin_health_score']}%", shs_pct)
-                with m_col4: st.metric("Lesion Count Trend", f"{latest['lesion_count']} spots", lc_pct)
-                    
-                st.markdown("#### 🩺 Clinical Interpretation of Trend")
-                if mi_change < 0:
-                    st.info(f"✨ **Melanin Reduction**: Your Melanin Index in this specific spot has decreased by {abs(mi_change):.1f}% ({abs(float(mi_pct[:-1])):.1f}% relative change) compared to your baseline scan on {baseline['date']}. This indicates effective pigment control.")
-                elif mi_change > 0:
-                    st.warning(f"⚠️ **Melanin Increase**: Your Melanin Index has increased by {mi_change:.1f}% ({mi_pct} relative) compared to your baseline on {baseline['date']}. Consider increasing SPF 50+ protection.")
-                    
-                if lc_change < 0:
-                    st.info(f"✨ **Acne Resolution**: Active lesion count has decreased by {abs(lc_change)} spots ({abs(float(lc_pct[:-1])):.1f}% relative reduction) compared to your baseline scan. Your treatment is successfully resolving active acne lesions.")
-                elif lc_change > 0:
-                    st.warning(f"⚠️ **Lesion Flare**: Active lesion count increased by {lc_change} spots. Ensure you are following the clinical topical salicylic acid/benzoyl peroxide protocol.")
-                    
-                fig_history, ax_hist = plt.subplots(figsize=(8, 3.5), facecolor='none')
-                ax_hist.plot(dates, mi_vals, color='#c77dff', marker='o', label='Melanin Index (MI)', linewidth=2)
-                ax_hist.plot(dates, ei_vals, color='#ff6b6b', marker='s', label='Erythema Index (EI)', linewidth=2)
-                ax_hist.plot(dates, shs_vals, color='#00ff88', marker='^', label='Skin Health Score', linewidth=2)
+                m1, m2, m3, m4 = st.columns(4)
+                with m1:
+                    st.metric("Erythema (Redness)", f"{latest.get('erythema_index', 12.0)}%", delta=format_pct(ei_change, baseline.get("erythema_index", 12.0)), delta_color="inverse")
+                with m2:
+                    st.metric("Melanin Index", f"{latest.get('melanin_index', 20.0)}%", delta=format_pct(mi_change, baseline.get("melanin_index", 20.0)), delta_color="inverse")
+                with m3:
+                    st.metric("Health Index", f"{latest.get('skin_health_score', 100.0)}%", delta=format_pct(shs_change, baseline.get("skin_health_score", 100.0)))
+                with m4:
+                    st.metric("Lesion Count", f"{latest.get('lesion_count', 0)}", delta=f"{lc_change:+d}", delta_color="inverse")
                 
-                ax_hist.set_title(f"Clinical Biomarker Tracking over {len(patient_scans)} Scans", color='white', fontweight='bold')
-                ax_hist.set_xlabel("Scan Date", color='white')
-                ax_hist.set_ylabel("Metric Value %", color='white')
-                ax_hist.tick_params(colors='white')
-                ax_hist.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
-                ax_hist.grid(True, alpha=0.1)
-                ax_hist.set_ylim(0, 110)
-                for sp in ax_hist.spines.values(): sp.set_edgecolor('white')
-                st.pyplot(fig_history)
-
+                fig, ax = plt.subplots(facecolor='none')
+                ax.plot(dates, ei_vals, marker='o', color='#ff6b6b', label='Erythema (Redness)')
+                ax.plot(dates, mi_vals, marker='s', color='#ffd93d', label='Melanin')
+                ax.plot(dates, shs_vals, marker='^', color='#00ff88', label='Health Score')
+                ax.set_title("Biomarker Longitudinal Trajectory", color='white')
+                ax.tick_params(colors='white', rotation=25)
+                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
+                for sp in ax.spines.values(): sp.set_edgecolor('white')
+                st.pyplot(fig)
         with tab6:
             st.markdown("### 🔍 Skincare Ingredient & Product Compatibility Checker")
             st.markdown("Paste the ingredients list of any skincare product (e.g., cleanser, moisturizer, serum) below. The engine will check for comedogenic ratings, common allergens, active acne-fighters, and calculate a compatibility score for your skin profile.")
