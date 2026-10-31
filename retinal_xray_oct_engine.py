@@ -267,8 +267,8 @@ def call_gemini_radiology_api(api_key=None, img_pil=None, prompt="", patient_con
         if img_b64 is None:
             break
 
-        # Modern fast models
-        for model_name in ["gemini-flash-latest", "gemini-2.5-flash", "gemini-1.5-flash"]:
+        # Modern fast multimodal models (verified active on Google Generative Language API)
+        for model_name in ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-flash-latest"]:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={cand_key}"
             payload = {
                 "contents": [{

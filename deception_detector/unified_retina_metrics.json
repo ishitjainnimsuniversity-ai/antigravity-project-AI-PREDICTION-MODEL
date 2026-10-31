@@ -1,0 +1,123 @@
+{
+  "training_metadata": {
+    "timestamp": "2026-11-01 02:41:51",
+    "total_samples": 1836,
+    "dev_samples": 1468,
+    "test_samples": 368,
+    "n_classes": 4,
+    "classes": [
+      "Healthy Retina / Normal Eye",
+      "Cataract / Lens Opacity",
+      "Glaucoma Risk (Optic Nerve Cupping)",
+      "Retinal Vascular / Macular Pathology (DR / AMD)"
+    ],
+    "feature_dim": 24
+  },
+  "models": {
+    "1. RETFound-DINOv3 Foundation ViT": {
+      "cv_accuracy_mean": 65.25,
+      "cv_accuracy_std": 3.79,
+      "cv_auroc_mean": 0.8774,
+      "cv_auroc_std": 0.0184,
+      "test_accuracy": 63.04,
+      "test_balanced_accuracy": 60.98,
+      "test_sensitivity_recall": 60.98,
+      "test_specificity": 86.65,
+      "test_precision": 63.45,
+      "test_f1_score": 61.71,
+      "test_auroc": 0.8773,
+      "quadratic_weighted_kappa": 0.5458,
+      "brier_score": 0.1127
+    },
+    "2. MONAI DenseNet121 Medical Net": {
+      "cv_accuracy_mean": 63.9,
+      "cv_accuracy_std": 0.85,
+      "cv_auroc_mean": 0.8604,
+      "cv_auroc_std": 0.0098,
+      "test_accuracy": 65.76,
+      "test_balanced_accuracy": 68.69,
+      "test_sensitivity_recall": 68.69,
+      "test_specificity": 87.86,
+      "test_precision": 65.33,
+      "test_f1_score": 66.14,
+      "test_auroc": 0.8809,
+      "quadratic_weighted_kappa": 0.5732,
+      "brier_score": 0.1111
+    },
+    "3. EfficientNetV2-S Retinal Net": {
+      "cv_accuracy_mean": 62.8,
+      "cv_accuracy_std": 2.88,
+      "cv_auroc_mean": 0.8605,
+      "cv_auroc_std": 0.0147,
+      "test_accuracy": 63.86,
+      "test_balanced_accuracy": 66.22,
+      "test_sensitivity_recall": 66.22,
+      "test_specificity": 87.23,
+      "test_precision": 62.82,
+      "test_f1_score": 63.57,
+      "test_auroc": 0.8704,
+      "quadratic_weighted_kappa": 0.5615,
+      "brier_score": 0.1168
+    },
+    "4. MobileNetV2 Deep Retinal CNN": {
+      "cv_accuracy_mean": 60.83,
+      "cv_accuracy_std": 3.28,
+      "cv_auroc_mean": 0.8485,
+      "cv_auroc_std": 0.0203,
+      "test_accuracy": 64.67,
+      "test_balanced_accuracy": 67.39,
+      "test_sensitivity_recall": 67.39,
+      "test_specificity": 87.36,
+      "test_precision": 64.45,
+      "test_f1_score": 65.11,
+      "test_auroc": 0.8732,
+      "quadratic_weighted_kappa": 0.56,
+      "brier_score": 0.1136
+    },
+    "5. Random Forest (300 Trees)": {
+      "cv_accuracy_mean": 61.58,
+      "cv_accuracy_std": 1.64,
+      "cv_auroc_mean": 0.8529,
+      "cv_auroc_std": 0.0123,
+      "test_accuracy": 65.22,
+      "test_balanced_accuracy": 68.97,
+      "test_sensitivity_recall": 68.97,
+      "test_specificity": 87.83,
+      "test_precision": 64.81,
+      "test_f1_score": 65.44,
+      "test_auroc": 0.869,
+      "quadratic_weighted_kappa": 0.5433,
+      "brier_score": 0.1172
+    },
+    "6. Extra Trees (300 Trees)": {
+      "cv_accuracy_mean": 63.01,
+      "cv_accuracy_std": 2.15,
+      "cv_auroc_mean": 0.8552,
+      "cv_auroc_std": 0.012,
+      "test_accuracy": 66.03,
+      "test_balanced_accuracy": 69.2,
+      "test_sensitivity_recall": 69.2,
+      "test_specificity": 87.99,
+      "test_precision": 67.47,
+      "test_f1_score": 65.55,
+      "test_auroc": 0.8705,
+      "quadratic_weighted_kappa": 0.5456,
+      "brier_score": 0.1192
+    },
+    "7. HistGradientBoosting Classifier": {
+      "cv_accuracy_mean": 60.49,
+      "cv_accuracy_std": 1.56,
+      "cv_auroc_mean": 0.8474,
+      "cv_auroc_std": 0.01,
+      "test_accuracy": 66.3,
+      "test_balanced_accuracy": 66.83,
+      "test_sensitivity_recall": 66.83,
+      "test_specificity": 88.01,
+      "test_precision": 65.43,
+      "test_f1_score": 65.81,
+      "test_auroc": 0.8697,
+      "quadratic_weighted_kappa": 0.5373,
+      "brier_score": 0.1162
+    }
+  }
+}
