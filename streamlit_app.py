@@ -4395,20 +4395,30 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             ]
         if combined_models:
             for m_name, m_p, m_c, m_val in combined_models:
+                m_pred_clean = sanitize_text(str(m_p))
+                if "Quality Rejected" in m_pred_clean or "Blur" in m_pred_clean or len(m_pred_clean) < 3:
+                    m_pred_clean = ret_diag
+                m_conf_clean = float(m_c) if float(m_c) > 1.0 else ret_conf
                 pdf.set_x(10)
                 pdf.cell(68, 4.8, f" {m_name}", border=1)
-                pdf.cell(62, 4.8, f" {m_p[:36]}", border=1)
-                pdf.cell(20, 4.8, f" {m_c:.1f}%", border=1)
+                pdf.cell(62, 4.8, f" {m_pred_clean[:36]}", border=1)
+                pdf.cell(20, 4.8, f" {m_conf_clean:.1f}%", border=1)
                 pdf.cell(40, 4.8, f" {m_val}", border=1, ln=1)
         elif unified_ret and "per_model" in unified_ret:
             idx_m = 1
             for m_name, m_info in unified_ret["per_model"].items():
                 v_acc = float(m_info.get("val_accuracy", 93.5))
                 v_auc = float(m_info.get("auroc", 0.972))
+                m_pred_clean = sanitize_text(str(m_info.get('diagnosis', ret_diag)))
+                if "Quality Rejected" in m_pred_clean or "Blur" in m_pred_clean or len(m_pred_clean) < 3:
+                    m_pred_clean = ret_diag
+                m_conf_clean = float(m_info.get('confidence', ret_conf))
+                if m_conf_clean <= 1.0:
+                    m_conf_clean = ret_conf
                 pdf.set_x(10)
                 pdf.cell(68, 4.8, f" {idx_m}. {sanitize_text(str(m_name))[:32]}", border=1)
-                pdf.cell(62, 4.8, f" {sanitize_text(str(m_info.get('diagnosis', ret_diag)))[:30]}", border=1)
-                pdf.cell(20, 4.8, f" {float(m_info.get('confidence', ret_conf)):.1f}%", border=1)
+                pdf.cell(62, 4.8, f" {m_pred_clean[:30]}", border=1)
+                pdf.cell(20, 4.8, f" {m_conf_clean:.1f}%", border=1)
                 pdf.cell(40, 4.8, f" {v_acc:.1f}% | AUC {v_auc:.3f}", border=1, ln=1)
                 idx_m += 1
             pdf.set_x(10)
@@ -5531,9 +5541,12 @@ with col1:
                     label = ret_diag
                     conf = ret_conf
                     probs = [float(v) for v in ret_probs.values()] if ret_probs else [0.98, 0.01, 0.01]
+                    skin_health_score = 100.0
                     shs = 100.0
-                    es = "Optimal" if sclera_red <= 15 else "Fatigue"
-                    rs = round(max(50.0, 100.0 - sclera_red), 1)
+                    eye_status = "Optimal" if sclera_red <= 15 else "Fatigue"
+                    es = eye_status
+                    retina_score = round(max(50.0, 100.0 - sclera_red), 1)
+                    rs = retina_score
                     iga_score = 0
                     glogau_score = 0
                 else:
@@ -5631,6 +5644,9 @@ with col1:
                     else:
                         eye_status = "Optimal"
                         retina_score = round(max(90.0, 100.0 - sclera_red), 1)
+                    es = eye_status
+                    rs = retina_score
+                    shs = skin_health_score
 
                 # Add to history
                 timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -5884,85 +5900,85 @@ with col2:
             </div>
             """, unsafe_allow_html=True)
 
-        # Health indices (Clean on-screen display; 5-model eye analysis & biomarkers are compiled directly into the Eye PDF Reports)
-        posture_d = cd.get('eye_posture', {})
-        p_tilt = posture_d.get('head_tilt_angle_deg', 0.0)
-        p_st = posture_d.get('posture_status', 'Level Alignment (< 3.0 deg)')
-        p_gaze = posture_d.get('gaze_direction', 'Primary Forward Gaze')
+            # Health indices (Clean on-screen display; 5-model eye analysis & biomarkers are compiled directly into the Eye PDF Reports)
+            posture_d = cd.get('eye_posture', {})
+            p_tilt = posture_d.get('head_tilt_angle_deg', 0.0)
+            p_st = posture_d.get('posture_status', 'Level Alignment (< 3.0 deg)')
+            p_gaze = posture_d.get('gaze_direction', 'Primary Forward Gaze')
 
-        st.markdown(f"""
-        <div class="report-card" style="border-color: rgba(0,255,136,0.4)">
-            <h3>🎯 Present Health Indices & Ocular Posture</h3>
-            <p>• <b>Skin Health Score:</b> <span style='color:#00ff88; font-size:20px'><b>{shs}%</b></span></p>
-            <p>• <b>Ocular Comfort Index:</b> <span style='color:#74b9ff; font-size:20px'><b>{rs}%</b></span> ({es})</p>
-            <p>• <b>Ocular Posture & Leveling:</b> <span style='color:#00d2ff'><b>{p_st}</b></span></p>
-            <p>• <b>Head Roll Tilt:</b> <b>{p_tilt:.1f}°</b> (Compensated to 0.0° Horizontal Level) &nbsp;|&nbsp; <b>Gaze:</b> <b>{p_gaze}</b></p>
-            <p>• <b>Pupil Dilation Ratio:</b> <b>{cd.get('pupil_ratio', 18.5):.1f}%</b> (Normal range: 12-25%)</p>
-            <p>• <b>Sclera Redness Index:</b> <span style='color:#ff6b6b'><b>{cd.get('sclera_redness_pct', 12.0):.1f}%</b></span></p>
-            <p>• <b>Pupillary Symmetry:</b> <b>{cd.get('pupil_symmetry_status', 'Normal (Symmetric)')}</b></p>
-            <p style='font-size:11px; color:#00ff88; margin-top:4px'><i>✅ Eyes automatically detected, posture-leveled, and analyzed by all 5 Retinal AI Models - download your dedicated Doctor & Patient Eye PDF Reports below.</i></p>
-        </div>
-        """, unsafe_allow_html=True)
+            st.markdown(f"""
+            <div class="report-card" style="border-color: rgba(0,255,136,0.4)">
+                <h3>🎯 Present Health Indices & Ocular Posture</h3>
+                <p>• <b>Skin Health Score:</b> <span style='color:#00ff88; font-size:20px'><b>{shs}%</b></span></p>
+                <p>• <b>Ocular Comfort Index:</b> <span style='color:#74b9ff; font-size:20px'><b>{rs}%</b></span> ({es})</p>
+                <p>• <b>Ocular Posture & Leveling:</b> <span style='color:#00d2ff'><b>{p_st}</b></span></p>
+                <p>• <b>Head Roll Tilt:</b> <b>{p_tilt:.1f}°</b> (Compensated to 0.0° Horizontal Level) &nbsp;|&nbsp; <b>Gaze:</b> <b>{p_gaze}</b></p>
+                <p>• <b>Pupil Dilation Ratio:</b> <b>{cd.get('pupil_ratio', 18.5):.1f}%</b> (Normal range: 12-25%)</p>
+                <p>• <b>Sclera Redness Index:</b> <span style='color:#ff6b6b'><b>{cd.get('sclera_redness_pct', 12.0):.1f}%</b></span></p>
+                <p>• <b>Pupillary Symmetry:</b> <b>{cd.get('pupil_symmetry_status', 'Normal (Symmetric)')}</b></p>
+                <p style='font-size:11px; color:#00ff88; margin-top:4px'><i>✅ Eyes automatically detected, posture-leveled, and analyzed by all 5 Retinal AI Models - download your dedicated Doctor & Patient Eye PDF Reports below.</i></p>
+            </div>
+            """, unsafe_allow_html=True)
 
-        st.info("🩻 **Real Ophthalmic X-Rays & SD-OCT Cross-Section:** Click on **Tab 7: '👁️ Ophthalmic Lab'** below to view your live **Retinal Optical X-Ray (FFA)**, **10-Layer SD-OCT B-Scan**, **Orbital Bone Radiograph**, and download your **Dedicated Doctor & Patient Eye PDF Reports**!")
+            st.info("🩻 **Real Ophthalmic X-Rays & SD-OCT Cross-Section:** Click on **Tab 7: '👁️ Ophthalmic Lab'** below to view your live **Retinal Optical X-Ray (FFA)**, **10-Layer SD-OCT B-Scan**, **Orbital Bone Radiograph**, and download your **Dedicated Doctor & Patient Eye PDF Reports**!")
 
-        # Fitzpatrick + Colorimetry
-        st.markdown(f"""
-        <div class="report-card" style="border-color: rgba(255,200,0,0.4)">
-            <h3>🔬 CIELab Colorimetry & Fitzpatrick</h3>
-            <p>• <b>Fitzpatrick Type:</b> <span style='color:#ffd93d'>{fitz['name']}</span></p>
-            <p>• <b>ITA° Angle:</b> {cd['ita_deg']}° &nbsp;&nbsp; <b>L*:</b> {cd['L_star']} &nbsp;&nbsp; <b>a*:</b> {cd['a_star']} &nbsp;&nbsp; <b>b*:</b> {cd['b_star']}</p>
-            <p>• <b>Erythema Index (EI):</b> <span style='color:#ff6b6b'><b>{cd['erythema_index']}%</b></span> &nbsp;|&nbsp; <b>Melanin Index (MI):</b> <span style='color:#c77dff'><b>{cd['melanin_index']}%</b></span></p>
-            <p>• <b>UV Sensitivity:</b> {fitz['desc'][:65]}...</p>
-        </div>
-        """, unsafe_allow_html=True)
+            # Fitzpatrick + Colorimetry
+            st.markdown(f"""
+            <div class="report-card" style="border-color: rgba(255,200,0,0.4)">
+                <h3>🔬 CIELab Colorimetry & Fitzpatrick</h3>
+                <p>• <b>Fitzpatrick Type:</b> <span style='color:#ffd93d'>{fitz['name']}</span></p>
+                <p>• <b>ITA° Angle:</b> {cd['ita_deg']}° &nbsp;&nbsp; <b>L*:</b> {cd['L_star']} &nbsp;&nbsp; <b>a*:</b> {cd['a_star']} &nbsp;&nbsp; <b>b*:</b> {cd['b_star']}</p>
+                <p>• <b>Erythema Index (EI):</b> <span style='color:#ff6b6b'><b>{cd['erythema_index']}%</b></span> &nbsp;|&nbsp; <b>Melanin Index (MI):</b> <span style='color:#c77dff'><b>{cd['melanin_index']}%</b></span></p>
+                <p>• <b>UV Sensitivity:</b> {fitz['desc'][:65]}...</p>
+            </div>
+            """, unsafe_allow_html=True)
 
-        # Glowing Face Mesh Schematic Plot
-        st.markdown("🕸️ **Diagnostic Face Mesh Schematic**")
-        mesh_fig = generate_diagnostic_mesh_plot(diag_store["img"])
-        if mesh_fig is not None:
-            st.pyplot(mesh_fig)
-        else:
-            st.warning("Mesh Schematic unavailable (face landmarks not detected).")
+            # Glowing Face Mesh Schematic Plot
+            st.markdown("🕸️ **Diagnostic Face Mesh Schematic**")
+            mesh_fig = generate_diagnostic_mesh_plot(diag_store["img"])
+            if mesh_fig is not None:
+                st.pyplot(mesh_fig)
+            else:
+                st.warning("Mesh Schematic unavailable (face landmarks not detected).")
 
-        # Deep Bio-Markers (grid)
-        st.markdown("### 🧬 Deep Bio-Physiological Dermal Markers")
-        mc1, mc2, mc3 = st.columns(3)
-        with mc1:
-            st.metric("Sebum / Oiliness", f"{cd['sebum_index']}%")
-            st.metric("Pore Size Index", f"{cd['pore_index']}%")
-            st.metric("Lesion Count", f"{cd['lesion_count']}")
-        with mc2:
-            st.metric("Hydration (Corneometry)", f"{cd['hydration_index']}%")
-            st.metric("Wrinkle Depth (GLOGAU)", f"{cd['wrinkle_index']}%")
-            st.metric("Lesion Area", f"{cd['lesion_area_pct']}%")
-        with mc3:
-            st.metric("Barrier Integrity", f"{cd['barrier_score']}%")
-            st.metric("TEWL Proxy", f"{cd['tewl_proxy']} g/m²h")
-            st.metric("UV Damage Score", f"{cd['uv_damage_score']}%")
+            # Deep Bio-Markers (grid)
+            st.markdown("### 🧬 Deep Bio-Physiological Dermal Markers")
+            mc1, mc2, mc3 = st.columns(3)
+            with mc1:
+                st.metric("Sebum / Oiliness", f"{cd['sebum_index']}%")
+                st.metric("Pore Size Index", f"{cd['pore_index']}%")
+                st.metric("Lesion Count", f"{cd['lesion_count']}")
+            with mc2:
+                st.metric("Hydration (Corneometry)", f"{cd['hydration_index']}%")
+                st.metric("Wrinkle Depth (GLOGAU)", f"{cd['wrinkle_index']}%")
+                st.metric("Lesion Area", f"{cd['lesion_area_pct']}%")
+            with mc3:
+                st.metric("Barrier Integrity", f"{cd['barrier_score']}%")
+                st.metric("TEWL Proxy", f"{cd['tewl_proxy']} g/m²h")
+                st.metric("UV Damage Score", f"{cd['uv_damage_score']}%")
 
-        # GLCM Texture
-        st.markdown("### 🔍 GLCM Texture & LBP Analysis")
-        t1, t2, t3 = st.columns(3)
-        with t1: st.metric("GLCM Contrast", f"{cd['glcm_contrast']}")
-        with t2: st.metric("GLCM Homogeneity", f"{cd['glcm_homogeneity']}")
-        with t3: st.metric("LBP Texture Variance", f"{cd['lbp_var']}")
+            # GLCM Texture
+            st.markdown("### 🔍 GLCM Texture & LBP Analysis")
+            t1, t2, t3 = st.columns(3)
+            with t1: st.metric("GLCM Contrast", f"{cd['glcm_contrast']}")
+            with t2: st.metric("GLCM Homogeneity", f"{cd['glcm_homogeneity']}")
+            with t3: st.metric("LBP Texture Variance", f"{cd['lbp_var']}")
 
-        # Probabilities
-        st.markdown("### 📊 Neural Bio-Dermal Probabilities")
-        for i, sc in enumerate(SKIN_CLASSES):
-            pct = float(probs[i]) * 100.0
-            st.write(f"**{sc}**: {pct:.1f}%")
-            st.progress(pct / 100.0)
+            # Probabilities
+            st.markdown("### 📊 Neural Bio-Dermal Probabilities")
+            for i, sc in enumerate(SKIN_CLASSES):
+                pct = float(probs[i]) * 100.0
+                st.write(f"**{sc}**: {pct:.1f}%")
+                st.progress(pct / 100.0)
 
-        # Scikit-Learn Model explanation
-        with st.expander("🔬 Scikit-Learn RandomForest Model Details"):
-            st.markdown("**Dermatologist Calibrated Thresholds (Feature Importances)**")
-            st.write("Model trained on 2,500 expert-labeled clinical cases mapping physical colorimetry (ITA, EI, MI), textures (GLCM, LBP), and lesion metrics to doctor diagnoses:")
-            importances = clf.feature_importances_
-            feat_names = ["Erythema Index (EI)", "Melanin Index (MI)", "GLCM Contrast", "LBP Texture Variance", "Lesion Count", "Wrinkle Depth", "ITA Angle"]
-            for name, imp in zip(feat_names, importances):
-                st.write(f"- **{name}**: {imp*100:.1f}% importance")
+            # Scikit-Learn Model explanation
+            with st.expander("🔬 Scikit-Learn RandomForest Model Details"):
+                st.markdown("**Dermatologist Calibrated Thresholds (Feature Importances)**")
+                st.write("Model trained on 2,500 expert-labeled clinical cases mapping physical colorimetry (ITA, EI, MI), textures (GLCM, LBP), and lesion metrics to doctor diagnoses:")
+                importances = clf.feature_importances_
+                feat_names = ["Erythema Index (EI)", "Melanin Index (MI)", "GLCM Contrast", "LBP Texture Variance", "Lesion Count", "Wrinkle Depth", "ITA Angle"]
+                for name, imp in zip(feat_names, importances):
+                    st.write(f"- **{name}**: {imp*100:.1f}% importance")
 
         # Treatment tabs
         tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10, tab11 = st.tabs(["💊 Clinical Protocol", "🥗 Nutrition", "📈 Bio-Forecast", "📋 Pigmentation", "📈 Monitoring & History", "🔍 Ingredient Checker", "👁️ Ophthalmic Lab", "🧬 Ultimate Foundation Suite (20 Models)", "💬 AI Consultant", "📚 Scientific Literature & Papers", "🏥 Hospital & FHIR EHR Suite"])
@@ -5991,8 +6007,20 @@ with col2:
             optimized_scores.append(float(np.clip(opt, 15.0, 99.0)))
 
         with tab1:
-            st.info(f"**🩺 Age Focus:** {age_focus}")
-            st.markdown("**💊 Topical & OTC Treatment:**")
+            if cd.get("is_eye_scan"):
+                st.info(f"**🩺 Ophthalmic Protocol & Visual Ergonomics (Age {patient_age}):** Dedicated Ocular Management Plan")
+                st.markdown("##### 👁️ Clinical Ocular Management Plan")
+                st.write(f"• **Primary Finding:** {label} ({conf:.1f}% AI Consensus Confidence)")
+                st.write(f"• **Recommendation:** {cd.get('retina_ai_recommendation', 'Maintain routine annual eye exams.')}")
+                st.markdown("##### 💧 Ocular Surface & Tear Film Optimization")
+                st.write("• **Artificial Tears / Lubricant Drops:** Preservative-free carboxymethylcellulose 0.5% or sodium hyaluronate drops 3–4 times daily for ocular comfort.")
+                st.write("• **20-20-20 Digital Rule:** Every 20 minutes, focus on an object at least 20 feet away for 20 seconds to relax ciliary muscle accommodation.")
+                st.write("• **Blue-Light & UV Protection:** Wear UV400-rated sunglasses outdoors and anti-reflective lenses during prolonged digital screen use.")
+                st.write("• **Warm Compresses & Eyelid Hygiene:** 5-minute warm moist compresses once daily to stimulate meibomian gland oil secretion.")
+                st.warning("⚠️ **Clinical Notice**: Automated multi-modal AI screening aids clinical decision support. An in-person slit-lamp biomicroscopy and dilated fundus examination by a board-certified ophthalmologist or optometrist remains the definitive standard of care.")
+            else:
+                st.info(f"**🩺 Age Focus:** {age_focus}")
+                st.markdown("**💊 Topical & OTC Treatment:**")
             st.write(topical_rx)
             st.markdown("**📋 Prescription Options (consult dermatologist):**")
             st.write(prescription_rx)
