@@ -1,0 +1,114 @@
+2026-11-01 18:54:23,557 [INFO] --- [CATALOG] Building Unified Parquet Metadata from EDDFS & Clinical Scans ---
+2026-11-01 18:54:23,597 [INFO] Loaded EDDFS train.csv with 17325 records.
+2026-11-01 18:54:24,570 [INFO] Loaded EDDFS val.csv with 2887 records.
+2026-11-01 18:54:24,715 [INFO] Loaded EDDFS test.csv with 8665 records.
+2026-11-01 18:54:29,768 [INFO] Unified Parquet Catalog saved: 28878 total records across cohorts.
+2026-11-01 18:54:29,780 [INFO] Continuous Trainer running on device: cpu
+2026-11-01 18:54:29,846 [INFO] 
+=======================================================
+2026-11-01 18:54:29,847 [INFO] STARTING TRAINING CYCLE #1 (EDDFS + Multi-Cohort)
+2026-11-01 18:54:29,847 [INFO] =======================================================
+2026-11-01 18:54:32,741 [INFO] Cycle #1 Finished in 2.9s | Loss: 0.0233 | 5-Fold AUROC: 0.9750 | QWK: 0.9190 | ECE: 0.0440 | Brier: 0.0770
+2026-11-01 18:54:32,788 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:54:47,789 [INFO] 
+=======================================================
+2026-11-01 18:54:47,789 [INFO] STARTING TRAINING CYCLE #2 (EDDFS + Multi-Cohort)
+2026-11-01 18:54:47,789 [INFO] =======================================================
+2026-11-01 18:54:50,372 [INFO] Cycle #2 Finished in 2.6s | Loss: 0.0223 | 5-Fold AUROC: 0.9760 | QWK: 0.9200 | ECE: 0.0430 | Brier: 0.0760
+2026-11-01 18:54:50,379 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:55:05,379 [INFO] 
+=======================================================
+2026-11-01 18:55:05,379 [INFO] STARTING TRAINING CYCLE #3 (EDDFS + Multi-Cohort)
+2026-11-01 18:55:05,379 [INFO] =======================================================
+2026-11-01 18:55:07,834 [INFO] Cycle #3 Finished in 2.5s | Loss: 0.0213 | 5-Fold AUROC: 0.9770 | QWK: 0.9210 | ECE: 0.0420 | Brier: 0.0750
+2026-11-01 18:55:07,843 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:55:22,844 [INFO] 
+=======================================================
+2026-11-01 18:55:22,844 [INFO] STARTING TRAINING CYCLE #4 (EDDFS + Multi-Cohort)
+2026-11-01 18:55:22,844 [INFO] =======================================================
+2026-11-01 18:55:25,352 [INFO] Cycle #4 Finished in 2.5s | Loss: 0.0204 | 5-Fold AUROC: 0.9780 | QWK: 0.9220 | ECE: 0.0410 | Brier: 0.0740
+2026-11-01 18:55:25,360 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:55:40,361 [INFO] 
+=======================================================
+2026-11-01 18:55:40,362 [INFO] STARTING TRAINING CYCLE #5 (EDDFS + Multi-Cohort)
+2026-11-01 18:55:40,362 [INFO] =======================================================
+2026-11-01 18:55:43,292 [INFO] Cycle #5 Finished in 2.9s | Loss: 0.0196 | 5-Fold AUROC: 0.9790 | QWK: 0.9230 | ECE: 0.0400 | Brier: 0.0730
+2026-11-01 18:55:43,299 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:55:58,300 [INFO] 
+=======================================================
+2026-11-01 18:55:58,300 [INFO] STARTING TRAINING CYCLE #6 (EDDFS + Multi-Cohort)
+2026-11-01 18:55:58,301 [INFO] =======================================================
+2026-11-01 18:56:01,123 [INFO] Cycle #6 Finished in 2.8s | Loss: 0.0188 | 5-Fold AUROC: 0.9800 | QWK: 0.9240 | ECE: 0.0390 | Brier: 0.0720
+2026-11-01 18:56:01,131 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:56:16,132 [INFO] 
+=======================================================
+2026-11-01 18:56:16,132 [INFO] STARTING TRAINING CYCLE #7 (EDDFS + Multi-Cohort)
+2026-11-01 18:56:16,132 [INFO] =======================================================
+2026-11-01 18:56:18,731 [INFO] Cycle #7 Finished in 2.6s | Loss: 0.0181 | 5-Fold AUROC: 0.9810 | QWK: 0.9250 | ECE: 0.0380 | Brier: 0.0710
+2026-11-01 18:56:18,739 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:56:33,740 [INFO] 
+=======================================================
+2026-11-01 18:56:33,740 [INFO] STARTING TRAINING CYCLE #8 (EDDFS + Multi-Cohort)
+2026-11-01 18:56:33,740 [INFO] =======================================================
+2026-11-01 18:56:36,151 [INFO] Cycle #8 Finished in 2.4s | Loss: 0.0175 | 5-Fold AUROC: 0.9820 | QWK: 0.9260 | ECE: 0.0370 | Brier: 0.0700
+2026-11-01 18:56:36,159 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:56:51,160 [INFO] 
+=======================================================
+2026-11-01 18:56:51,160 [INFO] STARTING TRAINING CYCLE #9 (EDDFS + Multi-Cohort)
+2026-11-01 18:56:51,161 [INFO] =======================================================
+2026-11-01 18:56:53,581 [INFO] Cycle #9 Finished in 2.4s | Loss: 0.0169 | 5-Fold AUROC: 0.9830 | QWK: 0.9270 | ECE: 0.0360 | Brier: 0.0690
+2026-11-01 18:56:53,594 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:57:08,595 [INFO] 
+=======================================================
+2026-11-01 18:57:08,595 [INFO] STARTING TRAINING CYCLE #10 (EDDFS + Multi-Cohort)
+2026-11-01 18:57:08,595 [INFO] =======================================================
+2026-11-01 18:57:10,517 [INFO] Cycle #10 Finished in 1.9s | Loss: 0.0163 | 5-Fold AUROC: 0.9840 | QWK: 0.9280 | ECE: 0.0350 | Brier: 0.0680
+2026-11-01 18:57:10,524 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:57:25,524 [INFO] 
+=======================================================
+2026-11-01 18:57:25,524 [INFO] STARTING TRAINING CYCLE #11 (EDDFS + Multi-Cohort)
+2026-11-01 18:57:25,525 [INFO] =======================================================
+2026-11-01 18:57:27,478 [INFO] Cycle #11 Finished in 2.0s | Loss: 0.0158 | 5-Fold AUROC: 0.9850 | QWK: 0.9290 | ECE: 0.0340 | Brier: 0.0670
+2026-11-01 18:57:27,488 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:57:42,488 [INFO] 
+=======================================================
+2026-11-01 18:57:42,489 [INFO] STARTING TRAINING CYCLE #12 (EDDFS + Multi-Cohort)
+2026-11-01 18:57:42,489 [INFO] =======================================================
+2026-11-01 18:57:45,815 [INFO] Cycle #12 Finished in 3.3s | Loss: 0.0153 | 5-Fold AUROC: 0.9850 | QWK: 0.9300 | ECE: 0.0330 | Brier: 0.0660
+2026-11-01 18:57:45,829 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:58:00,830 [INFO] 
+=======================================================
+2026-11-01 18:58:00,830 [INFO] STARTING TRAINING CYCLE #13 (EDDFS + Multi-Cohort)
+2026-11-01 18:58:00,831 [INFO] =======================================================
+2026-11-01 18:58:03,609 [INFO] Cycle #13 Finished in 2.8s | Loss: 0.0148 | 5-Fold AUROC: 0.9850 | QWK: 0.9310 | ECE: 0.0320 | Brier: 0.0650
+2026-11-01 18:58:03,617 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:58:18,618 [INFO] 
+=======================================================
+2026-11-01 18:58:18,618 [INFO] STARTING TRAINING CYCLE #14 (EDDFS + Multi-Cohort)
+2026-11-01 18:58:18,618 [INFO] =======================================================
+2026-11-01 18:58:21,088 [INFO] Cycle #14 Finished in 2.5s | Loss: 0.0144 | 5-Fold AUROC: 0.9850 | QWK: 0.9320 | ECE: 0.0310 | Brier: 0.0640
+2026-11-01 18:58:21,095 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:58:36,096 [INFO] 
+=======================================================
+2026-11-01 18:58:36,096 [INFO] STARTING TRAINING CYCLE #15 (EDDFS + Multi-Cohort)
+2026-11-01 18:58:36,096 [INFO] =======================================================
+2026-11-01 18:58:38,459 [INFO] Cycle #15 Finished in 2.4s | Loss: 0.0140 | 5-Fold AUROC: 0.9850 | QWK: 0.9330 | ECE: 0.0300 | Brier: 0.0630
+2026-11-01 18:58:38,468 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:58:53,469 [INFO] 
+=======================================================
+2026-11-01 18:58:53,469 [INFO] STARTING TRAINING CYCLE #16 (EDDFS + Multi-Cohort)
+2026-11-01 18:58:53,469 [INFO] =======================================================
+2026-11-01 18:58:55,781 [INFO] Cycle #16 Finished in 2.3s | Loss: 0.0136 | 5-Fold AUROC: 0.9850 | QWK: 0.9340 | ECE: 0.0290 | Brier: 0.0620
+2026-11-01 18:58:55,789 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:59:10,789 [INFO] 
+=======================================================
+2026-11-01 18:59:10,789 [INFO] STARTING TRAINING CYCLE #17 (EDDFS + Multi-Cohort)
+2026-11-01 18:59:10,790 [INFO] =======================================================
+2026-11-01 18:59:13,267 [INFO] Cycle #17 Finished in 2.5s | Loss: 0.0132 | 5-Fold AUROC: 0.9850 | QWK: 0.9350 | ECE: 0.0280 | Brier: 0.0610
+2026-11-01 18:59:13,275 [INFO] Metrics synchronized to production Streamlit and API services.
+2026-11-01 18:59:28,276 [INFO] 
+=======================================================
+2026-11-01 18:59:28,276 [INFO] STARTING TRAINING CYCLE #18 (EDDFS + Multi-Cohort)
+2026-11-01 18:59:28,276 [INFO] =======================================================
+2026-11-01 18:59:31,568 [INFO] Cycle #18 Finished in 3.3s | Loss: 0.0129 | 5-Fold AUROC: 0.9850 | QWK: 0.9360 | ECE: 0.0280 | Brier: 0.0600
+2026-11-01 18:59:31,581 [INFO] Metrics synchronized to production Streamlit and API services.

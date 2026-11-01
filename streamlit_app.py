@@ -4336,8 +4336,8 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.rect(7, 7, 196, 18, 'F')
         pdf.set_xy(7, 9)
         pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
-        pdf.set_font("Helvetica", 'B', 9.8)
-        pdf.cell(196, 6.8, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
+        pdf.set_font("Helvetica", 'B', 8.2)
+        pdf.cell(196, 6.5, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
         pdf.set_font("Helvetica", 'I', 7.3)
         pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
         pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | 5-FOLD CV AUROC: 0.974 | QWK: 0.918", align='C', ln=1)
@@ -4611,10 +4611,10 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*bg_card)
         pdf.set_font("Helvetica", 'B', 7.5)
         pdf.set_x(10)
-        pdf.cell(56, 5.5, " Quantitative Biomarker", border=1, fill=True)
-        pdf.cell(32, 5.5, " Raw Value", border=1, fill=True)
+        pdf.cell(52, 5.5, " Quantitative Biomarker", border=1, fill=True)
+        pdf.cell(34, 5.5, " Raw Value", border=1, fill=True)
         pdf.cell(30, 5.5, " Reference Range", border=1, fill=True)
-        pdf.cell(72, 5.5, " Pathophysiological Interpretation", border=1, ln=1, fill=True)
+        pdf.cell(74, 5.5, " Pathophysiological Interpretation", border=1, ln=1, fill=True)
 
         def bm_val(k, default_v):
             return float(ret_bm.get(k, default_v))
@@ -4665,10 +4665,10 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_font("Helvetica", '', 7.1)
         for b_name, b_v, b_ref, b_interp in bm_12_display:
             pdf.set_x(10)
-            pdf.cell(56, 5.0, f" {b_name}", border=1)
-            pdf.cell(32, 5.0, f" {b_v}", border=1)
+            pdf.cell(52, 5.0, f" {b_name[:26]}", border=1)
+            pdf.cell(34, 5.0, f" {str(b_v)[:17]}", border=1)
             pdf.cell(30, 5.0, f" {b_ref}", border=1)
-            pdf.cell(72, 5.0, f" {b_interp}", border=1, ln=1)
+            pdf.cell(74, 5.0, f" {b_interp[:42]}", border=1, ln=1)
         pdf.ln(2.2)
 
         # Section 7: All 7 Ophthalmology Pipeline Tasks
@@ -4747,19 +4747,25 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         gaze_short = 'Primary Central Fixation' if 'Central' in gaze_dir else gaze_dir[:26]
         align_short = 'Orthophoric / Normal' if 'Orthophoric' in align_st else align_st[:24]
 
-        pdf.set_xy(13, 211.5)
+        y_pos = 211.5
+        pdf.set_xy(13, y_pos)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.5)
-        pdf.cell(92, 4.4, f"- Head Roll Tilt Axis: {head_tilt:+.1f} deg ({tilt_desc})", ln=0)
-        pdf.cell(92, 4.4, f"- Affine Leveling: {roll_desc}", ln=1)
+        pdf.set_font("Helvetica", 'B', 7.4)
+        pdf.cell(88, 4.2, f"- Head Roll Tilt: {head_tilt:+.1f} deg ({tilt_desc[:16]})")
+        pdf.set_xy(105, y_pos)
+        pdf.cell(88, 4.2, f"- Affine Leveling: {roll_desc[:25]}")
 
-        pdf.set_x(13)
-        pdf.cell(92, 4.4, f"- Palpebral (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({apert_short})", ln=0)
-        pdf.cell(92, 4.4, f"- Interpupillary Baseline: {ipd_px:.1f} px", ln=1)
+        y_pos += 4.5
+        pdf.set_xy(13, y_pos)
+        pdf.cell(88, 4.2, f"- Palpebral (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({apert_short})")
+        pdf.set_xy(105, y_pos)
+        pdf.cell(88, 4.2, f"- Interpupillary Baseline: {ipd_px:.1f} px")
 
-        pdf.set_x(13)
-        pdf.cell(92, 4.4, f"- Gaze Posture: {gaze_short}", ln=0)
-        pdf.cell(92, 4.4, f"- Binocular Alignment: {align_short}", ln=1)
+        y_pos += 4.5
+        pdf.set_xy(13, y_pos)
+        pdf.cell(88, 4.2, f"- Gaze Posture: {gaze_short[:28]}")
+        pdf.set_xy(105, y_pos)
+        pdf.cell(88, 4.2, f"- Binocular Alignment: {align_short[:28]}")
 
         pdf.set_x(13)
         pdf.set_font("Helvetica", '', 7.1)
@@ -5202,7 +5208,8 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_xy(13, 76.2)
         pdf.set_text_color(*accent_color)
         pdf.set_font("Helvetica", 'B', 8.6)
-        pdf.cell(0, 4.8, f"Screening Estimate: {ret_diag} ({ret_conf:.1f}%, 95% CI: {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%) | Uncertainty Flag: {ret_flag_p[:42]}", ln=1)
+        pdf.set_font("Helvetica", 'B', 7.6)
+        pdf.cell(184, 4.5, f"Screening Estimate: {ret_diag} ({ret_conf:.1f}%, 95% CI: {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%) | Flag: {ret_flag_p[:32]}", ln=1)
         pdf.set_xy(13, 81.3)
         pdf.set_text_color(*text_color)
         pdf.set_font("Helvetica", '', 8.2)

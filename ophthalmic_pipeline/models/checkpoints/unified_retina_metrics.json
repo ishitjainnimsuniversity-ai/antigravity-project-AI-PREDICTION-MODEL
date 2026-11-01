@@ -1,0 +1,12 @@
+{
+  "model_suite": "RETFound-DINOv3 + MONAI DenseNet121 + EfficientNetV2 + EDDFS",
+  "cycle_epoch": 18,
+  "5_fold_cv_auroc": 0.985,
+  "quadratic_weighted_kappa_qwk": 0.936,
+  "expected_calibration_error_ece": 0.028,
+  "brier_score": 0.06,
+  "specificity": 0.948,
+  "sensitivity": 0.962,
+  "total_training_scans": 28878,
+  "last_training_timestamp": "2026-11-01 18:59:31"
+}
