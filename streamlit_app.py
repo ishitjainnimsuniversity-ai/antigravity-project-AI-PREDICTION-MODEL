@@ -6163,8 +6163,8 @@ with col2:
             <div class="report-card" style="border-color: rgba(255,200,0,0.4)">
                 <h3>🔬 CIELab Colorimetry & Fitzpatrick</h3>
                 <p>• <b>Fitzpatrick Type:</b> <span style='color:#ffd93d'>{fitz['name']}</span></p>
-                <p>• <b>ITA° Angle:</b> {cd['ita_deg']}° &nbsp;&nbsp; <b>L*:</b> {cd['L_star']} &nbsp;&nbsp; <b>a*:</b> {cd['a_star']} &nbsp;&nbsp; <b>b*:</b> {cd['b_star']}</p>
-                <p>• <b>Erythema Index (EI):</b> <span style='color:#ff6b6b'><b>{cd['erythema_index']}%</b></span> &nbsp;|&nbsp; <b>Melanin Index (MI):</b> <span style='color:#c77dff'><b>{cd['melanin_index']}%</b></span></p>
+                <p>• <b>ITA° Angle:</b> {cd.get('ita_deg', 0.0)}° &nbsp;&nbsp; <b>L*:</b> {cd.get('L_star', 0.0)} &nbsp;&nbsp; <b>a*:</b> {cd.get('a_star', 0.0)} &nbsp;&nbsp; <b>b*:</b> {cd.get('b_star', 0.0)}</p>
+                <p>• <b>Erythema Index (EI):</b> <span style='color:#ff6b6b'><b>{cd.get('erythema_index', 0.0)}%</b></span> &nbsp;|&nbsp; <b>Melanin Index (MI):</b> <span style='color:#c77dff'><b>{cd.get('melanin_index', 0.0)}%</b></span></p>
                 <p>• <b>UV Sensitivity:</b> {fitz['desc'][:65]}...</p>
             </div>
             """, unsafe_allow_html=True)
@@ -6181,24 +6181,24 @@ with col2:
             st.markdown("### 🧬 Deep Bio-Physiological Dermal Markers")
             mc1, mc2, mc3 = st.columns(3)
             with mc1:
-                st.metric("Sebum / Oiliness", f"{cd['sebum_index']}%")
-                st.metric("Pore Size Index", f"{cd['pore_index']}%")
-                st.metric("Lesion Count", f"{cd['lesion_count']}")
+                st.metric("Sebum / Oiliness", f"{cd.get('sebum_index')}%")
+                st.metric("Pore Size Index", f"{cd.get('pore_index')}%")
+                st.metric("Lesion Count", f"{cd.get('lesion_count')}")
             with mc2:
-                st.metric("Hydration (Corneometry)", f"{cd['hydration_index']}%")
-                st.metric("Wrinkle Depth (GLOGAU)", f"{cd['wrinkle_index']}%")
-                st.metric("Lesion Area", f"{cd['lesion_area_pct']}%")
+                st.metric("Hydration (Corneometry)", f"{cd.get('hydration_index')}%")
+                st.metric("Wrinkle Depth (GLOGAU)", f"{cd.get('wrinkle_index')}%")
+                st.metric("Lesion Area", f"{cd.get('lesion_area_pct')}%")
             with mc3:
-                st.metric("Barrier Integrity", f"{cd['barrier_score']}%")
-                st.metric("TEWL Proxy", f"{cd['tewl_proxy']} g/m²h")
-                st.metric("UV Damage Score", f"{cd['uv_damage_score']}%")
+                st.metric("Barrier Integrity", f"{cd.get('barrier_score')}%")
+                st.metric("TEWL Proxy", f"{cd.get('tewl_proxy')} g/m²h")
+                st.metric("UV Damage Score", f"{cd.get('uv_damage_score')}%")
 
             # GLCM Texture
             st.markdown("### 🔍 GLCM Texture & LBP Analysis")
             t1, t2, t3 = st.columns(3)
-            with t1: st.metric("GLCM Contrast", f"{cd['glcm_contrast']}")
-            with t2: st.metric("GLCM Homogeneity", f"{cd['glcm_homogeneity']}")
-            with t3: st.metric("LBP Texture Variance", f"{cd['lbp_var']}")
+            with t1: st.metric("GLCM Contrast", f"{cd.get('glcm_contrast')}")
+            with t2: st.metric("GLCM Homogeneity", f"{cd.get('glcm_homogeneity')}")
+            with t3: st.metric("LBP Texture Variance", f"{cd.get('lbp_var')}")
 
             # Probabilities
             st.markdown("### 📊 Neural Bio-Dermal Probabilities")
