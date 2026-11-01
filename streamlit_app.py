@@ -3447,13 +3447,13 @@ def generate_clinical_pdf(name, age, prediction, clinical_data, age_focus,
 
     for idx, (heading, content) in enumerate(sections):
         color = section_heading_colors[idx % len(section_heading_colors)]
-        pdf.set_font("Helvetica", 'B', 8.0)
+        pdf.set_font("Helvetica", 'B', 7.6)
         pdf.set_text_color(*color)
-        pdf.cell(0, 5.0, heading, ln=1)
-        pdf.set_font("Helvetica", '', 7.6)
+        pdf.cell(0, 4.4, heading, ln=1)
+        pdf.set_font("Helvetica", '', 7.2)
         pdf.set_text_color(*text_color)
-        pdf.multi_cell(0, 3.8, content)
-        pdf.ln(0.4)
+        pdf.multi_cell(0, 3.4, content)
+        pdf.ln(0.3)
 
     # FOOTER PAGE 2
     pdf.set_y(-15)
@@ -3915,41 +3915,42 @@ def generate_simple_pdf(name, age, prediction, clinical_data, age_focus,
     pup_sym_p  = sanitize_text(str(clinical_data.get("pupil_symmetry_status", "Normal (Symmetric)")))
 
     pdf.set_fill_color(*bg_card)
-    pdf.rect(10, 187, 190, 90, 'F')
-    pdf.set_xy(15, 189)
+    pdf.rect(10, 187, 190, 88, 'F')
+    pdf.set_xy(14, 189)
     pdf.set_text_color(*accent_color)
-    pdf.set_font("Helvetica", 'B', 10.5)
-    pdf.cell(0, 5.5, f"AI Retina & Eye Screening: {ret_diag_p} ({ret_conf_p:.1f}% Calibrated Confidence)", ln=1)
-    pdf.set_xy(15, 195)
-    pdf.set_font("Helvetica", 'B', 9.5)
-    pdf.cell(95, 5, f"Eye Comfort Score: {retina_score}% ({eye_status})", ln=0)
-    pdf.cell(95, 5, f"Pupil Balance: {pup_sym_p}", ln=1)
-
-    pdf.set_xy(15, 201)
-    pdf.set_text_color(*text_color)
+    pdf.set_font("Helvetica", 'B', 10.0)
+    pdf.cell(182, 5.0, f"AI Retina & Eye Screening: {ret_diag_p} ({ret_conf_p:.1f}% Calibrated Confidence)", ln=1)
+    pdf.set_xy(14, 194.5)
     pdf.set_font("Helvetica", 'B', 9.0)
-    pdf.cell(0, 4.8, "What Our Eye & Retina Checks Found:", ln=1)
-    pdf.set_font("Helvetica", '', 8.5)
+    pdf.cell(91, 4.5, f"Eye Comfort Score: {retina_score}% ({eye_status})", ln=0)
+    pdf.cell(91, 4.5, f"Pupil Balance: {pup_sym_p}", ln=1)
+
+    pdf.set_xy(14, 199.5)
+    pdf.set_text_color(*text_color)
+    pdf.set_font("Helvetica", 'B', 8.5)
+    pdf.cell(182, 4.2, "What Our Eye & Retina Checks Found:", ln=1)
+    pdf.set_font("Helvetica", '', 7.9)
 
     cdr_simple = "Healthy & Normal (No sign of eye pressure buildup)" if cdr_p <= 0.60 else "Elevated - Please have an eye doctor check your eye pressure"
     cat_simple = "Crystal Clear Lens (Light enters your eye smoothly)" if cat_p < 2.5 else "Mild Lens Clouding Detected - A simple lens checkup is advised"
     dr_simple  = "Clear & Healthy Retinal Blood Vessels" if dr_cnt_p == 0 else f"{dr_cnt_p} Tiny Vessel Spots Noted - Routine retinal checkup recommended"
 
-    checks_text = (
-        f"1. Optic Nerve Check (Glaucoma Risk): Score {cdr_p:.2f} -> {cdr_simple}.\n"
-        f"2. Eye Lens Clarity (Cataract Screening): Grade {cat_p:.1f}/6.0 -> {cat_simple}.\n"
-        f"3. Retinal Blood Vessels (Retinopathy Check): {dr_simple}.\n"
+    checks_list = [
+        f"1. Optic Nerve Check (Glaucoma Risk): Score {cdr_p:.2f} -> {cdr_simple}.",
+        f"2. Eye Lens Clarity (Cataract Screening): Grade {cat_p:.1f}/6.0 -> {cat_simple}.",
+        f"3. Retinal Blood Vessels (Retinopathy Check): {dr_simple}.",
         f"4. Eye Redness & Comfort: {eye_status} (Redness: {clinical_data.get('sclera_redness_pct', 12.0):.1f}%)."
-    )
-    pdf.set_x(15)
-    pdf.multi_cell(180, 4.2, checks_text)
+    ]
+    pdf.set_x(14)
+    pdf.multi_cell(182, 3.7, "\n".join(checks_list))
 
-    pdf.set_xy(15, 224)
-    pdf.set_font("Helvetica", 'B', 9.0)
+    pdf.ln(1.0)
+    pdf.set_x(14)
+    pdf.set_font("Helvetica", 'B', 8.5)
     pdf.set_text_color(*accent_color)
-    pdf.cell(0, 4.8, "What This Means For You & Specialist Recommendation:", ln=1)
+    pdf.cell(182, 4.2, "What This Means For You & Specialist Recommendation:", ln=1)
     pdf.set_text_color(*text_color)
-    pdf.set_font("Helvetica", '', 8.4)
+    pdf.set_font("Helvetica", '', 7.9)
 
     ret_lower = (ret_diag_p + " " + eye_status).lower()
     if "cataract" in ret_lower:
@@ -3963,8 +3964,8 @@ def generate_simple_pdf(name, age, prediction, clinical_data, age_focus,
     else:
         eye_explain = "Your retina, optic nerve, and lens screening markers fall within healthy ranges. Wear UV-blocking sunglasses outdoors, take regular breaks from screens, and continue routine in-person checkups with a board-certified dermatologist or eye specialist."
 
-    pdf.set_x(15)
-    pdf.multi_cell(180, 4.2, eye_explain)
+    pdf.set_x(14)
+    pdf.multi_cell(182, 3.7, eye_explain)
 
     # Page 1 Footer
     pdf.set_y(-15)
@@ -4824,55 +4825,53 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                  f" External Val (Held-Out Cohort): Sens/Recall {r_ex.get('sensitivity_pct', 65.0):.1f}% | Spec {r_ex.get('specificity_pct', 84.5):.1f}% | "
                  f"Prec {r_ex.get('precision_pct', 64.2):.1f}% | F1 {r_ex.get('f1_score_pct', 64.0):.1f}% | ROC-AUC {r_ex.get('roc_auc', 0.785):.3f} | "
                  f"Brier {r_ex.get('brier_score', 0.580):.3f} | ECE {r_ex.get('ece', 0.165):.3f}", border=1, ln=1)
-        pdf.set_font("Helvetica", '', 7.4)
+        pdf.set_font("Helvetica", '', 7.3)
         pdf.set_x(10)
-        pdf.multi_cell(190, 4.0,
+        pdf.multi_cell(190, 3.8,
                        f" Uncertainty & Risk Stratification: Risk Level = {sanitize_text(str(uq_r['risk_level']))} | "
                        f"Confidence = {uq_r['top_conf_pct']:.1f}% (95% CI: {uq_r['ci_95'][0]:.1f}%-{uq_r['ci_95'][1]:.1f}%) | "
                        f"Predictive Entropy = {uq_r['entropy_pct']:.1f}% | {sanitize_text(str(uq_r['uncertainty_banner']))}", border=1)
 
-        # Embed saved Confusion Matrix & ROC Curve PNGs if present
+        # Dynamic positioning for plots and Section 9
         cm_plot_f = unified_ret.get("plot_paths", {}).get("cm_ophthalmology") if unified_ret else None
         roc_plot_f = unified_ret.get("plot_paths", {}).get("roc_ophthalmology") if unified_ret else None
-        if cm_plot_f and os.path.exists(cm_plot_f) and roc_plot_f and os.path.exists(roc_plot_f):
-            pdf.image(cm_plot_f, x=14, y=54, w=86, h=56)
-            pdf.image(roc_plot_f, x=110, y=54, w=86, h=56)
-            pdf.set_xy(10, 112)
-        else:
-            pdf.set_xy(10, 56)
 
+        y_after_uq = pdf.get_y() + 2.5
+        if cm_plot_f and os.path.exists(cm_plot_f) and roc_plot_f and os.path.exists(roc_plot_f):
+            plot_h = 50
+            pdf.image(cm_plot_f, x=14, y=y_after_uq, w=86, h=plot_h)
+            pdf.image(roc_plot_f, x=110, y=y_after_uq, w=86, h=plot_h)
+            y_sec9 = y_after_uq + plot_h + 3.0
+        else:
+            y_sec9 = y_after_uq
+
+        pdf.set_xy(10, y_sec9)
         # Section 9: Deep Unfiltered Anatomical & Pathophysiological Breakdown
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.6)
-        pdf.cell(190, 5.8, " [ 9. DEEP ANATOMICAL EVALUATION, CLINICAL NOTES & SPECIALIST REFERRAL PROTOCOL ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.5)
+        pdf.cell(190, 5.5, " [ 9. DEEP ANATOMICAL EVALUATION, CLINICAL NOTES & SPECIALIST REFERRAL PROTOCOL ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 7.6)
+        pdf.set_font("Helvetica", '', 7.3)
         if is_anterior_scan:
-            deep_anat = (
-                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), "
-                f"Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Nuclear Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv}).\n"
-                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry.\n"
-                f"3. MACULA, VESSELS & OCT CST: Non-visualized on anterior webcam capture. Deep retinal microvasculature, foveal contour, and Central Subfield Thickness (CST) require hospital fundus camera and SD-OCT.\n"
-                f"4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 21 mmHg), and routine dilated annual eye examination.\n"
-                f"5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals "
-                f"and is NEVER a claim of 100% accuracy or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
-            )
+            deep_anat_list = [
+                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Nuclear Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
+                "2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry.",
+                "3. MACULA, VESSELS & OCT CST: Non-visualized on anterior webcam capture. Deep retinal microvasculature, foveal contour, and Central Subfield Thickness (CST) require hospital fundus camera and SD-OCT.",
+                "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 21 mmHg), and routine dilated annual eye examination.",
+                "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
+            ]
         else:
-            deep_anat = (
-                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).\n"
-                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, RNFL thickness {rnfl_um:.1f} um, "
-                f"Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.\n"
-                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} "
-                f"({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, OCT CST {cst_um:.1f} um.\n"
-                f"4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), "
-                f"dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.\n"
-                f"5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals "
-                f"and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
-            )
+            deep_anat_list = [
+                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
+                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, RNFL thickness {rnfl_um:.1f} um, Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.",
+                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} ({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, OCT CST {cst_um:.1f} um.",
+                "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.",
+                "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
+            ]
         pdf.set_x(10)
-        pdf.multi_cell(190, 4.1, deep_anat, border=1)
+        pdf.multi_cell(190, 3.7, "\n".join(deep_anat_list), border=1)
 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.0)
@@ -5197,30 +5196,31 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, "  2. MY UNCERTAINTY-AWARE AI EYE SCREENING SUMMARY (WITH 95% CI)", ln=1, fill=True)
+        pdf.cell(190, 6.2, "  2. MY UNCERTAINTY-AWARE AI EYE SCREENING SUMMARY (WITH 95% CI)", ln=1, fill=True)
 
+        sec2_y = pdf.get_y() + 1.0
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 69.5, 190, 24, 'F')
-        pdf.set_xy(13, 71)
+        pdf.rect(10, sec2_y, 190, 24.5, 'F')
+        pdf.set_xy(13, sec2_y + 1.2)
         pdf.set_text_color(*status_col)
-        pdf.set_font("Helvetica", 'B', 10.2)
-        pdf.cell(0, 5.2, f"SCREENING STATUS: {status_label} [{ret_risk_p}]", ln=1)
-        pdf.set_xy(13, 76.2)
+        pdf.set_font("Helvetica", 'B', 9.5)
+        pdf.cell(184, 4.6, f"SCREENING STATUS: {status_label} [{ret_risk_p}]", ln=1)
+        pdf.set_xy(13, sec2_y + 6.0)
         pdf.set_text_color(*accent_color)
-        pdf.set_font("Helvetica", 'B', 8.6)
-        pdf.set_font("Helvetica", 'B', 7.6)
-        pdf.cell(184, 4.5, f"Screening Estimate: {ret_diag} ({ret_conf:.1f}%, 95% CI: {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%) | Flag: {ret_flag_p[:32]}", ln=1)
-        pdf.set_xy(13, 81.3)
+        pdf.set_font("Helvetica", 'B', 7.5)
+        pdf.cell(184, 4.0, f"Screening Estimate: {ret_diag} ({ret_conf:.1f}%, 95% CI: {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%) | Flag: {ret_flag_p[:32]}", ln=1)
+        pdf.set_xy(13, sec2_y + 10.2)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 8.2)
-        pdf.multi_cell(184, 4.0, status_msg)
+        pdf.set_font("Helvetica", '', 7.8)
+        pdf.multi_cell(184, 3.4, status_msg)
 
         # Section 3: Deep Plain-English Breakdown of All 7 Ophthalmology Tasks
-        pdf.set_xy(10, 95.5)
+        sec3_y = max(pdf.get_y() + 2.5, 96.0)
+        pdf.set_xy(10, sec3_y)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, "  3. WHAT OUR 7 OPHTHALMOLOGY AI CHECKS FOUND ON YOUR SCAN (WITH 95% CI)", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 9.0)
+        pdf.cell(190, 6.0, "  3. WHAT OUR 7 OPHTHALMOLOGY AI CHECKS FOUND ON YOUR SCAN (WITH 95% CI)", ln=1, fill=True)
 
         drus_v = float(ret_bm.get("Macular Drusen Score", 0.08))
         shrp_v = float(ret_bm.get("Optical Media Sharpness", 0.68))
@@ -5267,62 +5267,64 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
                  f"Optic Disc -> {fmt_t7('6. Optic Disc Analysis', 12.0)} | Vessel Tree -> {fmt_t7('7. Vessel Segmentation', 88.0)}")
             ]
 
-        curr_y = 103.5
+        curr_y = pdf.get_y() + 1.5
         for c_title, c_desc in six_checks:
             pdf.set_fill_color(*bg_card)
-            pdf.rect(10, curr_y, 190, 18.5, 'F')
-            pdf.set_xy(13, curr_y + 1.2)
-            pdf.set_font("Helvetica", 'B', 8.2)
+            pdf.rect(10, curr_y, 190, 18.0, 'F')
+            pdf.set_xy(13, curr_y + 1.0)
+            pdf.set_font("Helvetica", 'B', 7.6)
             pdf.set_text_color(*accent_color)
-            pdf.cell(0, 4.5, c_title[:112], ln=1)
-            pdf.set_xy(13, curr_y + 5.9)
-            pdf.set_font("Helvetica", '', 7.9)
+            pdf.cell(184, 4.0, c_title[:105], ln=1)
+            pdf.set_xy(13, curr_y + 5.2)
+            pdf.set_font("Helvetica", '', 7.3)
             pdf.set_text_color(*text_color)
-            pdf.multi_cell(184, 3.7, c_desc)
-            curr_y += 20.0
+            pdf.multi_cell(184, 3.4, c_desc)
+            curr_y += 19.2
 
         # Section 4: What Your Primary Result Means in Everyday Life
-        pdf.set_xy(10, 225)
+        sec4_y = curr_y + 1.0
+        pdf.set_xy(10, sec4_y)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, "  4. WHAT THIS MEANS FOR YOUR VISION, UNCERTAINTY & SPECIALIST REVIEW", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 9.0)
+        pdf.cell(190, 6.0, "  4. WHAT THIS MEANS FOR YOUR VISION, UNCERTAINTY & SPECIALIST REVIEW", ln=1, fill=True)
 
+        card4_y = pdf.get_y() + 1.0
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 232.5, 190, 46, 'F')
-        pdf.set_xy(13, 234.5)
+        pdf.rect(10, card4_y, 190, 42.0, 'F')
+        pdf.set_xy(13, card4_y + 1.5)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 8.3)
+        pdf.set_font("Helvetica", '', 7.6)
 
         ret_low = ret_diag.lower()
         if "cataract" in ret_low or cat_gr >= 2.5:
-            explain_box = (
-                f"- Screening Estimate: Signs of lens cloudiness / Cataract risk ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%, Lens Grade {cat_gr:.1f}/6.0).\n"
-                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis. Model entropy is {ret_ent_p:.1f}%.\n"
-                "- Why You Should Not Worry: Cataracts are extremely common and treatable.\n"
+            explain_items = [
+                f"- Screening Estimate: Signs of lens cloudiness / Cataract risk ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%, Lens Grade {cat_gr:.1f}/6.0).",
+                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis. Model entropy is {ret_ent_p:.1f}%.",
+                "- Why You Should Not Worry: Cataracts are extremely common and treatable.",
                 "- Specialist Recommendation: Book an in-person visit with an optometrist or ophthalmologist for slit-lamp verification."
-            )
+            ]
         elif "glaucoma" in ret_low or cdr_v > 0.60:
-            explain_box = (
-                f"- Screening Estimate: Optic nerve cup widening / Glaucoma risk marker (CDR: {cdr_v:.2f}, {ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%).\n"
-                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or disease certainty (Model Entropy: {ret_ent_p:.1f}%).\n"
-                "- Why Screening Helps: Early eye pressure checks allow simple eye drops to protect your optic nerve.\n"
+            explain_items = [
+                f"- Screening Estimate: Optic nerve cup widening / Glaucoma risk marker (CDR: {cdr_v:.2f}, {ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%).",
+                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or disease certainty (Model Entropy: {ret_ent_p:.1f}%).",
+                "- Why Screening Helps: Early eye pressure checks allow simple eye drops to protect your optic nerve.",
                 "- Specialist Recommendation: Visit an eye clinic for an in-person intraocular pressure (tonometry) and OCT optic nerve exam."
-            )
+            ]
         elif "retinal" in ret_low or dr_cnt > 3:
-            explain_box = (
-                f"- Screening Estimate: Microvascular retinal changes ({dr_cnt} spots mapped, {ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%).\n"
-                f"- Uncertainty & Safety Note: This is a probabilistic risk estimate (Model Entropy: {ret_ent_p:.1f}%), not a confirmed medical diagnosis.\n"
+            explain_items = [
+                f"- Screening Estimate: Microvascular retinal changes ({dr_cnt} spots mapped, {ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%).",
+                f"- Uncertainty & Safety Note: This is a probabilistic risk estimate (Model Entropy: {ret_ent_p:.1f}%), not a confirmed medical diagnosis.",
                 "- Specialist Recommendation: Schedule a dilated fundus exam with an ophthalmologist and maintain healthy blood sugar and blood pressure."
-            )
+            ]
         else:
-            explain_box = (
-                f"- Screening Estimate: {ret_diag} ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%; CDR {cdr_v:.2f}; Lens Grade {cat_gr:.1f}/6.0).\n"
-                f"- Uncertainty & Safety Note: AI models never claim 100% accuracy or disease certainty (Risk Level: {ret_risk_p}, Entropy: {ret_ent_p:.1f}%).\n"
-                "- What This Means: Your optic nerve, natural lens, pupils, and blood vessel screening markers are within typical ranges.\n"
+            explain_items = [
+                f"- Screening Estimate: {ret_diag} ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%; CDR {cdr_v:.2f}; Lens Grade {cat_gr:.1f}/6.0).",
+                f"- Uncertainty & Safety Note: AI models never claim 100% accuracy or disease certainty (Risk Level: {ret_risk_p}, Entropy: {ret_ent_p:.1f}%).",
+                "- What This Means: Your optic nerve, natural lens, pupils, and blood vessel screening markers are within typical ranges.",
                 "- Specialist Recommendation: Practice the 20-20-20 screen rule, wear UV400 sunglasses, and attend routine in-person eye specialist checkups."
-            )
-        pdf.multi_cell(184, 4.2, explain_box)
+            ]
+        pdf.multi_cell(184, 3.5, "\n".join(explain_items))
 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
