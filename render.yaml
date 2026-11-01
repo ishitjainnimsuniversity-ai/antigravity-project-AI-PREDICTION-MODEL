@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: advanced-retina-dermal-ai
+    env: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run streamlit_app.py --server.port=$PORT --server.address=0.0.0.0 --server.headless=true
+    plan: standard
+    autoDeploy: true
+    healthCheckPath: /_stcore/health
