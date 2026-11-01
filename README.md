@@ -5,6 +5,7 @@ Vision-AI is a deep learning powered diagnostic engine that unifies skin conditi
 ![Diagnostic Dashboard](https://img.shields.io/badge/AI-MobileNetV2-blue?style=for-the-badge&logo=tensorflow)
 ![Vision](https://img.shields.io/badge/Vision-Stable%20Cascade-green?style=for-the-badge&logo=opencv)
 ![Status](https://img.shields.io/badge/Status-Clinical%20Ready-orange?style=for-the-badge&logo=github)
+![Security](https://img.shields.io/badge/Security-Private%20%26%20Locked-red?style=for-the-badge&logo=github)
 
 A professional-grade, deep learning-powered medical analysis suite that provides real-time facial and retinal scanning with advanced 10-year holistic health projections.
 
@@ -19,11 +20,11 @@ A professional-grade, deep learning-powered medical analysis suite that provides
 ## 🛠️ Technology Stack
 
 - **Core**: Python 3.x
-- **Deep Learning**: TensorFlow / Keras (MobileNetV2)
-- **Computer Vision**: OpenCV (Haar Cascades for Stable Tracking)
-- **Data Analysis**: NumPy, Matplotlib
+- **Deep Learning**: TensorFlow / Keras (MobileNetV2), PyTorch, MONAI
+- **Computer Vision**: OpenCV (Haar Cascades for Stable Tracking), Albumentations
+- **Data Analysis**: NumPy, Matplotlib, Pandas, Apache Parquet
 - **Reporting**: FPDF2 (Cyber-clinical PDF Engine)
-- **UI**: Matplotlib Interactive Dashboard
+- **UI**: Streamlit & Matplotlib Interactive Dashboard
 
 ## 📦 Installation & Setup
 
@@ -55,6 +56,7 @@ python advanced_app.py
 - `trained_skin_model.keras`: High-accuracy model weights.
 - `.gitignore`: Optimized for medical datasets.
 - `README.md`: System documentation.
+- `LICENSE`: Personal Proprietary & Confidential License.
 
 ---
 
@@ -62,4 +64,12 @@ python advanced_app.py
 > **Clinical Disclaimer**: This AI suite is designed for diagnostic simulation and preliminary projection based on neural texture analysis. Always consult a certified medical professional for formal validation.
 
 ---
-Created by **Vision-AI Global Clinical Suite (Quantum Edition)**
+
+## 🔒 License & Confidentiality Notice
+**Personal Proprietary & Confidential License (C) 2026 Ishit Jain. All Rights Reserved.**  
+This entire project repository, source code, neural network models, weights, biomarkers, datasets, metadata, and architectures are strictly private, proprietary, and confidential intellectual property of Ishit Jain. 
+
+Unauthorized access, copying, cloning, downloading, forking, redistribution, publication, reverse engineering, or commercial use is strictly prohibited.
+
+---
+Created by **Vision-AI Global Clinical Suite (Quantum Edition)** - Private Property of Ishit Jain

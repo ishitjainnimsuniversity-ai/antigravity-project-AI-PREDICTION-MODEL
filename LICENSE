@@ -1,21 +1,34 @@
-MIT License
+PERSONAL PROPRIETARY & CONFIDENTIAL LICENSE
+COPYRIGHT (C) 2026 ISHIT JAIN. ALL RIGHTS RESERVED.
 
-Copyright (c) 2026 ishitjainnimsuniversity-ai
+PROPRIETARY, CONFIDENTIAL, AND STRICTLY PRIVATE PROPERTY.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. OWNERSHIP:
+This entire software suite, including all source code, machine learning and deep learning models,
+neural network architectures, trained weights and checkpoints (.pt, .pth, .onnx, .engine, .pkl),
+biomarker algorithms, synthetic generation pipelines, datasets, metadata, documentation,
+and user interfaces (collectively, the "Proprietary Work") are the sole and exclusive intellectual
+property of Ishit Jain ("Author").
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. STRICT RESTRICTIONS & PROHIBITION OF ACCESS:
+No person, entity, organization, automated agent, or crawler is granted any license, right, or permission
+to view, inspect, access, copy, clone, fork, modify, merge, publish, distribute, sublicense, sell, reverse engineer,
+decompile, or create derivative works from this Proprietary Work, in whole or in part, under any circumstances,
+except with the express, prior written authorization signed directly by Ishit Jain.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. CONFIDENTIALITY:
+The algorithms, feature engineering, model weights, datasets, and codebase contain trade secrets and confidential
+medical AI technology. Any unauthorized disclosure, sharing, publication, or deployment of this repository or its
+contents constitutes an infringement of intellectual property rights and breach of confidentiality.
+
+4. COMMERCIAL & NON-COMMERCIAL USE:
+Commercial and non-commercial usage, educational usage, public display, AI training on this code/weights,
+and redistribution are STRICTLY PROHIBITED.
+
+5. DISCLAIMER OF WARRANTY:
+THIS PROPRIETARY WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING
+FROM OR IN CONNECTION WITH THE PROPRIETARY WORK.
+
+ANY UNAUTHORIZED USE, REPRODUCTION, OR DISTRIBUTION IS STRICTLY FORBIDDEN AND SUBJECT
+TO IMMEDIATE LEGAL ACTION UNDER APPLICABLE INTELLECTUAL PROPERTY LAWS.
