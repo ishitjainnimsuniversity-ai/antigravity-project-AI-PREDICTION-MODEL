@@ -1,58 +1,58 @@
 {
   "1. RETFound-DINOv3 Foundation ViT": {
-    "val_accuracy": 76.28,
-    "auroc": 0.9273,
-    "test_accuracy": 75.5,
-    "test_auroc": 0.9282,
-    "specificity": 91.21,
-    "qwk": 0.6804
+    "val_accuracy": 73.94,
+    "auroc": 0.9237,
+    "test_accuracy": 75.67,
+    "test_auroc": 0.9319,
+    "specificity": 91.3,
+    "qwk": 0.654
   },
   "2. MONAI DenseNet121 Medical Net": {
-    "val_accuracy": 76.29,
-    "auroc": 0.9338,
-    "test_accuracy": 76.88,
-    "test_auroc": 0.9353,
-    "specificity": 91.75,
-    "qwk": 0.6875
+    "val_accuracy": 73.79,
+    "auroc": 0.9271,
+    "test_accuracy": 76.5,
+    "test_auroc": 0.9368,
+    "specificity": 91.73,
+    "qwk": 0.6701
   },
   "3. EfficientNetV2-S Retinal Net": {
-    "val_accuracy": 76.23,
-    "auroc": 0.9273,
-    "test_accuracy": 76.01,
-    "test_auroc": 0.9269,
-    "specificity": 91.42,
-    "qwk": 0.6971
+    "val_accuracy": 73.25,
+    "auroc": 0.9238,
+    "test_accuracy": 75.63,
+    "test_auroc": 0.933,
+    "specificity": 91.32,
+    "qwk": 0.647
   },
   "4. MobileNetV2 Deep Retinal CNN": {
-    "val_accuracy": 76.38,
-    "auroc": 0.9341,
-    "test_accuracy": 75.55,
-    "test_auroc": 0.9315,
-    "specificity": 91.09,
-    "qwk": 0.671
+    "val_accuracy": 72.91,
+    "auroc": 0.9212,
+    "test_accuracy": 74.84,
+    "test_auroc": 0.9318,
+    "specificity": 91.21,
+    "qwk": 0.6313
   },
   "5. Random Forest (150 Trees, reg)": {
-    "val_accuracy": 73.43,
-    "auroc": 0.9171,
-    "test_accuracy": 73.04,
-    "test_auroc": 0.9155,
-    "specificity": 90.49,
-    "qwk": 0.6108
+    "val_accuracy": 72.03,
+    "auroc": 0.9129,
+    "test_accuracy": 72.75,
+    "test_auroc": 0.9186,
+    "specificity": 90.08,
+    "qwk": 0.6032
   },
   "6. Extra Trees (150 Trees, reg)": {
-    "val_accuracy": 71.81,
-    "auroc": 0.9099,
-    "test_accuracy": 71.25,
-    "test_auroc": 0.9062,
-    "specificity": 90.01,
-    "qwk": 0.5938
+    "val_accuracy": 71.66,
+    "auroc": 0.9135,
+    "test_accuracy": 73.14,
+    "test_auroc": 0.9194,
+    "specificity": 90.11,
+    "qwk": 0.6103
   },
   "7. HistGradientBoosting Classifier": {
-    "val_accuracy": 76.23,
-    "auroc": 0.9275,
-    "test_accuracy": 75.7,
+    "val_accuracy": 74.07,
+    "auroc": 0.9238,
+    "test_accuracy": 74.01,
     "test_auroc": 0.9286,
-    "specificity": 91.28,
-    "qwk": 0.6896
+    "specificity": 90.67,
+    "qwk": 0.6196
   }
 }

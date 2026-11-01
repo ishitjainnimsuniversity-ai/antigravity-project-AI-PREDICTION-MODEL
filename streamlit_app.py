@@ -6036,6 +6036,32 @@ with col2:
             df_models = pd.DataFrame(oph_rows, columns=["AI Model Architecture", "Prediction", "Confidence", "5-Fold Val / AUROC"])
             st.dataframe(df_models, use_container_width=True, hide_index=True)
 
+            # Ocular Oncology & Anterior Slit-Lamp Biometrics Screener (2,617 Real Clinical SLID Scans)
+            try:
+                import ocular_oncology_engine as ooe
+                active_target_img = target_roi_img if 'target_roi_img' in locals() and target_roi_img is not None else (np.array(img) if img is not None else None)
+                onc_res = ooe.run_ocular_oncology_screening(active_target_img)
+                if onc_res.get("success"):
+                    cd["onc_res"] = onc_res
+                    with st.expander("👁️‍🗨️ **Ocular Oncology & Slit-Lamp Anterior Lesion Screener (Eye Cancer & Tumor Risk)**", expanded=("Tumor" in onc_res.get("primary_diagnosis", "") or onc_res.get("cancer_risk_pct", 0) > 15.0)):
+                        st.markdown(f"**Primary Anterior Classification:** `{onc_res.get('primary_diagnosis')}` (Confidence: **{onc_res.get('confidence')}%**)")
+                        st.caption("Trained on 2,617 real clinical slit-lamp biomicroscopy photographs (SLID Benchmark) across corneal/conjunctival tumors, melanocytic nevi, cataracts, and keratitis.")
+                        
+                        onc_c1, onc_c2, onc_c3 = st.columns(3)
+                        with onc_c1:
+                            st.metric("Corneal/Conjunctival Tumor (Cancer)", f"{onc_res.get('cancer_risk_pct'):.1f}%", delta="Normal < 5%" if onc_res.get('cancer_risk_pct') < 5.0 else "ELEVATED", delta_color="inverse")
+                            st.metric("Pigmented Melanocytic Nevus", f"{onc_res.get('melanocytic_nevus_pct'):.1f}%")
+                        with onc_c2:
+                            st.metric("Cataract Lens Opacity", f"{onc_res.get('cataract_pct'):.1f}%")
+                            st.metric("Keratitis / Corneal Dystrophy", f"{onc_res.get('keratitis_dystrophy_pct'):.1f}%")
+                        with onc_c3:
+                            st.metric("Surface Degeneration (Pterygium)", f"{onc_res.get('pterygium_pct'):.1f}%")
+                            st.metric("Clear / Normal Anterior Segment", f"{onc_res.get('normal_pct'):.1f}%")
+                        
+                        st.info(f"📋 **Clinical Triage:** {onc_res.get('triage_recommendation')}")
+            except Exception as e_onc_ui:
+                pass
+
             # 12 Biomarkers Grid
             st.markdown("##### 🔬 12 Quantitative Ocular Biomarkers")
             bm_c1, bm_c2, bm_c3 = st.columns(3)

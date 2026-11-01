@@ -1,0 +1,58 @@
+{
+  "1. RETFound-DINOv3 Foundation ViT": {
+    "val_accuracy": 50.65,
+    "auroc": 0.8233,
+    "test_accuracy": 54.39,
+    "test_auroc": 0.8423,
+    "specificity": 90.73,
+    "qwk": 0.4607
+  },
+  "2. MONAI DenseNet121 Medical Net": {
+    "val_accuracy": 55.18,
+    "auroc": 0.8421,
+    "test_accuracy": 58.02,
+    "test_auroc": 0.8459,
+    "specificity": 91.5,
+    "qwk": 0.4639
+  },
+  "3. EfficientNetV2-S Retinal Net": {
+    "val_accuracy": 51.55,
+    "auroc": 0.8282,
+    "test_accuracy": 55.34,
+    "test_auroc": 0.844,
+    "specificity": 90.98,
+    "qwk": 0.4224
+  },
+  "4. MobileNetV2 Deep Retinal CNN": {
+    "val_accuracy": 51.22,
+    "auroc": 0.8194,
+    "test_accuracy": 49.62,
+    "test_auroc": 0.8021,
+    "specificity": 89.7,
+    "qwk": 0.3892
+  },
+  "5. Random Forest (150 Trees, reg)": {
+    "val_accuracy": 55.38,
+    "auroc": 0.8377,
+    "test_accuracy": 54.58,
+    "test_auroc": 0.8557,
+    "specificity": 90.71,
+    "qwk": 0.4344
+  },
+  "6. Extra Trees (150 Trees, reg)": {
+    "val_accuracy": 54.8,
+    "auroc": 0.8401,
+    "test_accuracy": 56.49,
+    "test_auroc": 0.8476,
+    "specificity": 91.08,
+    "qwk": 0.4257
+  },
+  "7. HistGradientBoosting Classifier": {
+    "val_accuracy": 55.81,
+    "auroc": 0.8426,
+    "test_accuracy": 57.82,
+    "test_auroc": 0.8553,
+    "specificity": 91.44,
+    "qwk": 0.4229
+  }
+}
