@@ -5298,7 +5298,7 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         if "cataract" in ret_low or cat_gr >= 2.5:
             explain_box = (
                 f"- Screening Estimate: Signs of lens cloudiness / Cataract risk ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%, Lens Grade {cat_gr:.1f}/6.0).\n"
-                "- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis. Model entropy is {ret_ent_p:.1f}%.\n"
+                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis. Model entropy is {ret_ent_p:.1f}%.\n"
                 "- Why You Should Not Worry: Cataracts are extremely common and treatable.\n"
                 "- Specialist Recommendation: Book an in-person visit with an optometrist or ophthalmologist for slit-lamp verification."
             )
