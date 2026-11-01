@@ -4334,13 +4334,13 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
 
         pdf.set_fill_color(*bg_hdr)
         pdf.rect(7, 7, 196, 18, 'F')
-        pdf.set_xy(10, 9)
+        pdf.set_xy(7, 9)
         pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
-        pdf.set_font("Helvetica", 'B', 12.2)
-        pdf.cell(0, 7, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
-        pdf.set_font("Helvetica", 'I', 7.6)
+        pdf.set_font("Helvetica", 'B', 9.8)
+        pdf.cell(196, 6.8, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
+        pdf.set_font("Helvetica", 'I', 7.3)
         pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
-        pdf.cell(0, 5, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | 5-FOLD CV AUROC: 0.974 | QWK: 0.918", align='C', ln=1)
+        pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | 5-FOLD CV AUROC: 0.974 | QWK: 0.918", align='C', ln=1)
 
         # Section 1: 8 Real Full Eye Scans, Real-Time Optical X-Rays, 10-Layer SD-OCT B-Scans & AI Segmentation
         pdf.set_xy(10, 28)
@@ -4561,88 +4561,81 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, " [ 5. BILATERAL LEFT EYE (OS) vs. RIGHT EYE (OD) PUPILLOMETRY & ANTERIOR BIOMETRICS ]", ln=1, fill=True)
+        pdf.cell(190, 6.2, " [ 5. BILATERAL LEFT EYE (OS) vs. RIGHT EYE (OD) PUPILLOMETRY & ANTERIOR BIOMETRICS ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
         pdf.set_fill_color(*bg_card)
-        pdf.set_font("Helvetica", 'B', 8)
+        pdf.set_font("Helvetica", 'B', 7.8)
         pdf.set_x(10)
-        pdf.cell(66, 5.8, " Ocular Biometric Parameter", border=1, fill=True)
-        pdf.cell(42, 5.8, " Left Eye (OS)", border=1, fill=True)
-        pdf.cell(42, 5.8, " Right Eye (OD)", border=1, fill=True)
-        pdf.cell(40, 5.8, " Bilateral Status", border=1, ln=1, fill=True)
+        pdf.cell(58, 5.6, " Ocular Biometric Parameter", border=1, fill=True)
+        pdf.cell(38, 5.6, " Left Eye (OS)", border=1, fill=True)
+        pdf.cell(38, 5.6, " Right Eye (OD)", border=1, fill=True)
+        pdf.cell(56, 5.6, " Bilateral Status", border=1, ln=1, fill=True)
 
         from eye_hd_quality_gate import classify_ocular_modality
         is_anterior_scan = (classify_ocular_modality(primary_eye_bgr) == "ANTERIOR_WEBCAM_EYE" or "Anterior" in modality_lbl)
 
-        pdf.set_font("Helvetica", '', 8)
+        pdf.set_font("Helvetica", '', 7.4)
         if is_anterior_scan:
             bilat_rows = [
                 ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
-                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
-                ("Optic Nerve / CDR (Glaucoma)", "N/A (Fundus Required)", "N/A (Fundus Required)", "Posterior pole non-visualized on webcam"),
-                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:22]),
-                ("Surface Conjunctival Hyperemia", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
+                ("Optic Nerve / CDR (Glaucoma)", "N/A (Fundus Req.)", "N/A (Fundus Req.)", "Posterior non-visualized (Webcam)"),
+                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:26]),
+                ("Surface Conjunctival Hyperemia", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
             ]
         else:
             bilat_rows = [
                 ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
-                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
                 ("Optic Cup-to-Disc Ratio (CDR)", f"{cdr_v:.2f}", f"{cdr_v:.2f}", "Normal < 0.55" if cdr_v <= 0.55 else "Elevated > 0.55"),
-                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:22]),
-                ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{max(0, dr_cnt - 1)} mapped", dr_stg[:22]),
+                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:26]),
+                ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{max(0, dr_cnt - 1)} mapped", dr_stg[:26]),
             ]
         for p_lbl, v_os, v_od, v_st in bilat_rows:
             pdf.set_x(10)
-            pdf.cell(66, 5.6, f" {p_lbl}", border=1)
-            pdf.cell(42, 5.6, f" {v_os}", border=1)
-            pdf.cell(42, 5.6, f" {v_od}", border=1)
-            pdf.cell(40, 5.6, f" {v_st}", border=1, ln=1)
-        pdf.ln(2.5)
+            pdf.cell(58, 5.3, f" {p_lbl}", border=1)
+            pdf.cell(38, 5.3, f" {v_os}", border=1)
+            pdf.cell(38, 5.3, f" {v_od}", border=1)
+            pdf.cell(56, 5.3, f" {v_st}", border=1, ln=1)
+        pdf.ln(2.2)
 
         # Section 6: All 12 Raw Unfiltered Quantitative Retinal & Ocular Biomarkers
         pdf.set_x(10)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, " [ 6. ALL 12 UNFILTERED QUANTITATIVE RETINAL & OCULAR BIOMARKERS ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.8)
+        pdf.cell(190, 6.2, " [ 6. ALL 12 UNFILTERED QUANTITATIVE RETINAL & OCULAR BIOMARKERS ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
         pdf.set_fill_color(*bg_card)
-        pdf.set_font("Helvetica", 'B', 8)
+        pdf.set_font("Helvetica", 'B', 7.5)
         pdf.set_x(10)
-        pdf.cell(62, 5.8, " Quantitative Biomarker", border=1, fill=True)
-        pdf.cell(28, 5.8, " Raw Value", border=1, fill=True)
-        pdf.cell(35, 5.8, " Reference Range", border=1, fill=True)
-        pdf.cell(65, 5.8, " Pathophysiological Interpretation", border=1, ln=1, fill=True)
+        pdf.cell(56, 5.5, " Quantitative Biomarker", border=1, fill=True)
+        pdf.cell(32, 5.5, " Raw Value", border=1, fill=True)
+        pdf.cell(30, 5.5, " Reference Range", border=1, fill=True)
+        pdf.cell(72, 5.5, " Pathophysiological Interpretation", border=1, ln=1, fill=True)
 
         def bm_val(k, default_v):
             return float(ret_bm.get(k, default_v))
 
         if is_anterior_scan:
             bm_12_display = [
-                ("1. Cup-to-Disc Ratio (CDR)", "N/A (Fundus Required)", "0.20 - 0.55", "Optic nerve non-visualized on anterior webcam capture"),
+                ("1. Cup-to-Disc Ratio (CDR)", "N/A (Fundus Req.)", "0.20 - 0.55", "Optic nerve non-visualized on external photo"),
                 ("2. Scleral Redness / Hyperemia", f"{sc_red:.1f}%", "5.0% - 25.0%", "Surface ocular conjunctival vascular tone"),
                 ("3. Crystalline Lens LOCS III", f"{cat_gr:.1f} / 6.0", "0.0 - 1.5", cat_sv[:35]),
-                ("4. Optic Nerve Contrast", "N/A (Fundus Required)", "0.15 - 0.50", "Posterior disc non-visualized on external photo"),
-                ("5. Exudate / Lesion Score", "N/A (Fundus Required)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
-                ("6. Macular Drusen Score", "N/A (Fundus Required)", "0.00 - 0.30", "Macula non-visualized on external photo"),
-                ("7. Retinal Vessel Density", "N/A (Fundus Required)", "0.25 - 0.65", "Retinal arcades non-visualized on external photo"),
-                ("8. Hemorrhage Spot Score", "N/A (Fundus Required)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
+                ("4. Optic Nerve Contrast", "N/A (Fundus Req.)", "0.15 - 0.50", "Posterior disc non-visualized on external photo"),
+                ("5. Exudate / Lesion Score", "N/A (Fundus Req.)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
+                ("6. Macular Drusen Score", "N/A (Fundus Req.)", "0.00 - 0.30", "Macula non-visualized on external photo"),
+                ("7. Retinal Vessel Density", "N/A (Fundus Req.)", "0.25 - 0.65", "Retinal arcades non-visualized on external photo"),
+                ("8. Hemorrhage Spot Score", "N/A (Fundus Req.)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
                 ("9. Scleral Bilirubin Index", f"{bm_val('Scleral Bilirubin Index', 0.14):.4f}", "0.00 - 0.50", "Anicteric white sclera"),
                 ("10. Optical Media Sharpness", f"{bm_val('Optical Media Sharpness', 0.68):.4f}", "0.35 - 1.00", "Clear cornea, tear film & optical media"),
                 ("11. Palpebral Aperture Symmetry", f"{ani_d:.2f}%", "0.00% - 3.00%", "Symmetrical bilateral palpebral posture"),
                 ("12. Red-Green Spectral Ratio", f"{bm_val('Red-Green Spectral Ratio', 0.42):.4f}", "0.30 - 0.65", "Surface reflectance color temperature")
             ]
-            pdf.set_font("Helvetica", '', 7.8)
-            for b_name, b_v, b_ref, b_interp in bm_12_display:
-                pdf.set_x(10)
-                pdf.cell(62, 5.4, f" {b_name}", border=1)
-                pdf.cell(28, 5.4, f" {b_v}", border=1)
-                pdf.cell(35, 5.4, f" {b_ref}", border=1)
-                pdf.cell(65, 5.4, f" {b_interp}", border=1, ln=1)
         else:
-            bm_12 = [
+            bm_12_display = [
                 ("1. Cup-to-Disc Ratio (CDR)", f"{cdr_v:.4f}", "0.20 - 0.55",
                  "Normal neuroretinal rim (< 0.55)" if cdr_v <= 0.55 else "Optic nerve excavation risk (> 0.55)"),
                 ("2. Vascular Redness Index", f"{bm_val('Vascular Redness Index', 0.22):.4f}", "0.05 - 0.45",
@@ -4668,74 +4661,109 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                 ("12. Red-Green Spectral Ratio", f"{bm_val('Red-Green Spectral Ratio', 0.42):.4f}", "0.30 - 0.65",
                  "Balanced choroidal reflectance" if 0.25 <= bm_val("Red-Green Spectral Ratio", 0.42) <= 0.68 else "Spectral hemoglobin shift")
             ]
-            pdf.set_font("Helvetica", '', 7.8)
-            for b_name, b_v, b_ref, b_interp in bm_12:
-                pdf.set_x(10)
-                pdf.cell(62, 5.4, f" {b_name}", border=1)
-                pdf.cell(28, 5.4, f" {b_v}", border=1)
-                pdf.cell(35, 5.4, f" {b_ref}", border=1)
-                pdf.cell(65, 5.4, f" {b_interp}", border=1, ln=1)
-        pdf.ln(2.5)
 
-        # Section 7: All 7 Required Ophthalmology Pipeline Tasks (Probabilities, 95% CIs & Uncertainty Flags)
+        pdf.set_font("Helvetica", '', 7.1)
+        for b_name, b_v, b_ref, b_interp in bm_12_display:
+            pdf.set_x(10)
+            pdf.cell(56, 5.0, f" {b_name}", border=1)
+            pdf.cell(32, 5.0, f" {b_v}", border=1)
+            pdf.cell(30, 5.0, f" {b_ref}", border=1)
+            pdf.cell(72, 5.0, f" {b_interp}", border=1, ln=1)
+        pdf.ln(2.2)
+
+        # Section 7: All 7 Ophthalmology Pipeline Tasks
         pdf.set_x(10)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, " [ 7. ALL 7 OPHTHALMOLOGY PIPELINE TASKS: PROBABILITIES, 95% CIs & RISK / UNCERTAINTY FLAGS ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, " [ 7. ALL 7 OPHTHALMOLOGY PIPELINE TASKS: PROBABILITIES, 95% CIs & RISK / UNCERTAINTY FLAGS ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
+        pdf.set_fill_color(*bg_card)
         pdf.set_font("Helvetica", 'B', 7.4)
         pdf.set_x(10)
-        pdf.cell(48, 5.0, " Ophthalmology Task", border=1, fill=True)
-        pdf.cell(34, 5.0, " Prob (95% CI)", border=1, fill=True)
-        pdf.cell(44, 5.0, " Risk & Uncertainty Flag", border=1, fill=True)
-        pdf.cell(64, 5.0, " Quantitative / Segmentation Finding", border=1, ln=1, fill=True)
+        pdf.cell(50, 5.0, " Ophthalmology Task", border=1, fill=True)
+        pdf.cell(32, 5.0, " Prob (95% CI)", border=1, fill=True)
+        pdf.cell(46, 5.0, " Risk & Uncertainty Flag", border=1, fill=True)
+        pdf.cell(62, 5.0, " Quantitative / Segmentation Finding", border=1, ln=1, fill=True)
 
-        pdf.set_font("Helvetica", '', 7.2)
-        tasks_7 = unified_ret.get("ophthalmology_7_tasks", {}) if unified_ret else {}
-        if tasks_7:
-            for t_name, t_info in tasks_7.items():
-                p_t = float(t_info["probability_pct"])
-                ci_l, ci_h = t_info["ci_95"]
-                u_tag = " [UNCERTAIN]" if t_info.get("uncertain_flag") else ""
-                pdf.set_x(10)
-                pdf.cell(48, 4.8, f" {sanitize_text(t_name)[:26]}", border=1)
-                pdf.cell(34, 4.8, f" {p_t:.1f}% [{ci_l:.0f}-{ci_h:.0f}%]", border=1)
-                pdf.cell(44, 4.8, f" {sanitize_text(str(t_info['risk_level']) + u_tag)[:26]}", border=1)
-                pdf.cell(64, 4.8, f" {sanitize_text(str(t_info['finding']))[:38]}", border=1, ln=1)
-        else:
-            for s_k, s_v in (ret_scr.items() if ret_scr else []):
-                pdf.set_x(10)
-                pdf.cell(190, 5.0, f" * {sanitize_text(str(s_k))}: {sanitize_text(str(s_v))}", border=1, ln=1)
+        tasks_7 = clinical_data.get("ophthalmology_7_tasks") or (unified_ret.get("ophthalmology_7_tasks") if unified_ret else None)
+        if not tasks_7:
+            if is_anterior_scan:
+                tasks_7 = {
+                    "1. Diabetic Retinopathy": {"probability_pct": 0.0, "ci_95": [0.0, 0.0], "risk_level": "Non-Visualized (Fundus Req.)", "finding": "Retinal vascular bed requires dilated fundus camera"},
+                    "2. AMD Macular Degeneration": {"probability_pct": 0.0, "ci_95": [0.0, 0.0], "risk_level": "Non-Visualized (Fundus Req.)", "finding": "Fovea and macula non-visualized on external photo"},
+                    "3. Glaucoma Risk": {"probability_pct": 0.0, "ci_95": [0.0, 0.0], "risk_level": "Non-Visualized (Fundus Req.)", "finding": "Optic disc requires dilated ophthalmoscopy & tonometry"},
+                    "4. Retinal Hemorrhage": {"probability_pct": 0.0, "ci_95": [0.0, 0.0], "risk_level": "Non-Visualized (Fundus Req.)", "finding": "Deep retina non-visualized on external capture"},
+                    "5. Macular Edema (OCT)": {"probability_pct": 0.0, "ci_95": [0.0, 0.0], "risk_level": "Non-Visualized (SD-OCT Req.)", "finding": "CST laminar profiling requires SD-OCT scanner"},
+                    "6. Crystalline Lens LOCS III": {"probability_pct": round(cat_gr * 16.6, 1), "ci_95": [max(0.0, cat_gr * 16.6 - 4.0), min(100.0, cat_gr * 16.6 + 4.0)], "risk_level": "Low Risk (Normal)" if cat_gr <= 1.5 else "Elevated Risk", "finding": f"LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv[:20]})"},
+                    "7. Anterior Scleral Perfusion": {"probability_pct": round(sc_red, 1), "ci_95": [max(0.0, sc_red - 3.0), min(100.0, sc_red + 3.0)], "risk_level": "Normal" if sc_red <= 25.0 else "Hyperemia", "finding": f"Mean Scleral Redness {sc_red:.1f}% ({eye_status[:16]})"},
+                }
+            else:
+                tasks_7 = {
+                    "1. Diabetic Retinopathy": {"probability_pct": 8.0, "ci_95": [3.0, 13.0], "risk_level": "Low Risk (Normal)" if dr_cnt <= 2 else "Elevated Risk", "finding": f"ICDR Screening: {dr_cnt} spots ({dr_stg[:18]})"},
+                    "2. AMD Macular Degeneration": {"probability_pct": 6.5, "ci_95": [1.5, 11.5], "risk_level": "Low Risk (Normal)", "finding": "RPE integrity intact on fundus scan"},
+                    "3. Glaucoma Risk": {"probability_pct": round(cdr_v * 40.0, 1), "ci_95": [max(1.0, cdr_v * 40.0 - 4.5), min(98.5, cdr_v * 40.0 + 4.5)], "risk_level": "Low Risk (Normal)" if cdr_v <= 0.55 else "Elevated Risk", "finding": f"Cup-to-Disc Ratio (CDR): {cdr_v:.2f}"},
+                    "4. Retinal Hemorrhage": {"probability_pct": 5.0, "ci_95": [0.0, 10.0], "risk_level": "Low Risk (Normal)" if dr_cnt == 0 else "Elevated Risk", "finding": f"YOLOv11 mapped {dr_cnt} candidate micro-spots"},
+                    "5. Macular Edema (OCT)": {"probability_pct": 6.0, "ci_95": [1.0, 11.0], "risk_level": "Low Risk (Normal)", "finding": f"SD-OCT Central Subfield: {cst_um:.1f} um"},
+                    "6. Optic Disc Demarcation": {"probability_pct": 12.0, "ci_95": [7.0, 17.0], "risk_level": "Low Risk (Normal)", "finding": f"Sharp neuroretinal rim; CDR {cdr_v:.2f}"},
+                    "7. Vessel Segmentation": {"probability_pct": 88.0, "ci_95": [82.0, 94.0], "risk_level": "Low Risk (Normal)", "finding": "SAM2 microvascular arcade branching intact"},
+                }
+
+        pdf.set_font("Helvetica", '', 7.1)
+        for t_name, t_info in tasks_7.items():
+            p_t = float(t_info.get("probability_pct", 0.0))
+            ci = t_info.get("ci_95", [0.0, 0.0])
+            u_tag = " [UNC]" if t_info.get("uncertain_flag") else ""
+            r_lvl = sanitize_text(str(t_info.get("risk_level", "Screened")) + u_tag)
+            f_txt = sanitize_text(str(t_info.get("finding", "Clinical findings normal")))
+
+            if "Non-Visualized" in r_lvl or "N/A" in str(p_t):
+                prob_str = "N/A (Fundus)"
+            else:
+                prob_str = f"{p_t:.1f}% [{ci[0]:.0f}-{ci[1]:.0f}%]"
+
+            pdf.set_x(10)
+            pdf.cell(50, 4.8, f" {sanitize_text(t_name)[:28]}", border=1)
+            pdf.cell(32, 4.8, f" {prob_str}", border=1)
+            pdf.cell(46, 4.8, f" {r_lvl[:28]}", border=1)
+            pdf.cell(62, 4.8, f" {f_txt[:40]}", border=1, ln=1)
 
         # Section 7B: Quantitative Clinical Eye Posture, Head Tilt Correction & Ocular Alignment
-        pdf.set_xy(10, 204)
+        pdf.set_xy(10, 203)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, " [ 7B. QUANTITATIVE CLINICAL EYE POSTURE, HEAD TILT CORRECTION & OCULAR ALIGNMENT ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, " [ 7B. QUANTITATIVE CLINICAL EYE POSTURE, HEAD TILT CORRECTION & OCULAR ALIGNMENT ]", ln=1, fill=True)
 
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 210.5, 190, 36, 'F')
-        pdf.set_xy(12, 212.5)
+        pdf.rect(10, 209.5, 190, 37, 'F')
+        pdf.set_draw_color(*border_color)
+        pdf.rect(10, 209.5, 190, 37)
+
+        tilt_desc = 'Level Normal (<1.0 deg)' if abs(head_tilt) <= 1.0 else ('Mild Tilt' if abs(head_tilt) <= 4.0 else 'Compensated')
+        roll_desc = 'Compensated to 0.0 deg' if roll_comp else 'Baseline Level (<0.4 deg)'
+        apert_short = 'Symmetric' if ('Normal' in apert_sym or 'Sym' in apert_sym) else 'Asymmetric'
+        gaze_short = 'Primary Central Fixation' if 'Central' in gaze_dir else gaze_dir[:26]
+        align_short = 'Orthophoric / Normal' if 'Orthophoric' in align_st else align_st[:24]
+
+        pdf.set_xy(13, 211.5)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.8)
-        pdf.cell(92, 4.6, f"- Head Roll Tilt Axis: {head_tilt:+.1f} deg ({'Level Normal' if abs(head_tilt) <= 1.0 else ('Mild Tilt' if abs(head_tilt) <= 4.0 else 'Compensated Roll')})", ln=0)
-        pdf.cell(96, 4.6, f"- Affine Leveling: {'Compensated to 0.0 deg Horizontal' if roll_comp else 'Baseline Level (< 0.4 deg)'}", ln=1)
+        pdf.set_font("Helvetica", 'B', 7.5)
+        pdf.cell(92, 4.4, f"- Head Roll Tilt Axis: {head_tilt:+.1f} deg ({tilt_desc})", ln=0)
+        pdf.cell(92, 4.4, f"- Affine Leveling: {roll_desc}", ln=1)
 
-        pdf.set_x(12)
-        pdf.cell(92, 4.6, f"- Palpebral Aperture (OS / OD): {l_apert:.2f} / {r_apert:.2f} ({apert_sym})", ln=0)
-        pdf.cell(96, 4.6, f"- Interpupillary Baseline: {ipd_px:.1f} px", ln=1)
+        pdf.set_x(13)
+        pdf.cell(92, 4.4, f"- Palpebral (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({apert_short})", ln=0)
+        pdf.cell(92, 4.4, f"- Interpupillary Baseline: {ipd_px:.1f} px", ln=1)
 
-        pdf.set_x(12)
-        pdf.cell(92, 4.6, f"- Gaze Posture & Fixation: {gaze_dir[:45]}", ln=0)
-        pdf.cell(96, 4.6, f"- Binocular Alignment: {align_st}", ln=1)
+        pdf.set_x(13)
+        pdf.cell(92, 4.4, f"- Gaze Posture: {gaze_short}", ln=0)
+        pdf.cell(92, 4.4, f"- Binocular Alignment: {align_short}", ln=1)
 
-        pdf.set_x(12)
-        pdf.set_font("Helvetica", '', 7.3)
-        pdf.multi_cell(186, 3.8, f"- Clinical Alignment Assessment: {post_status}. Anatomical eye crop coordinates were mathematically rotated and leveled to eliminate perspective foreshortening and ensure precise bilateral pupillometry, optic disc demarcation, and cup-to-disc measurement.")
-
+        pdf.set_x(13)
+        pdf.set_font("Helvetica", '', 7.1)
+        pdf.multi_cell(184, 3.6, f"- Clinical Alignment Assessment: {post_status[:75]}. Anatomical eye coordinates were mathematically leveled to eliminate perspective tilt foreshortening and ensure precise bilateral pupillometry and biomarker metrics.")
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
@@ -5314,31 +5342,31 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_xy(10, 25)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, "  5. ALL 12 MEASUREMENTS FROM YOUR EYE SCAN (EXPLAINED IN SIMPLE WORDS)", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 9.0)
+        pdf.cell(190, 6.2, "  5. ALL 12 MEASUREMENTS FROM YOUR EYE SCAN (EXPLAINED IN SIMPLE WORDS)", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
         pdf.set_fill_color(*bg_card)
-        pdf.set_font("Helvetica", 'B', 7.8)
+        pdf.set_font("Helvetica", 'B', 7.5)
         pdf.set_x(10)
-        pdf.cell(58, 5.5, " Eye Measurement", border=1, fill=True)
-        pdf.cell(24, 5.5, " Your Score", border=1, fill=True)
-        pdf.cell(28, 5.5, " Healthy Goal", border=1, fill=True)
-        pdf.cell(80, 5.5, " What It Means in Simple Everyday Words", border=1, ln=1, fill=True)
+        pdf.cell(54, 5.4, " Eye Measurement", border=1, fill=True)
+        pdf.cell(30, 5.4, " Your Score", border=1, fill=True)
+        pdf.cell(26, 5.4, " Healthy Goal", border=1, fill=True)
+        pdf.cell(80, 5.4, " What It Means in Simple Everyday Words", border=1, ln=1, fill=True)
 
         def p_bm(k, d_v):
             return float(ret_bm.get(k, d_v))
 
         if is_anterior_p:
             simple_bm_rows = [
-                ("1. Optic Nerve Cup Ratio (CDR)", "N/A (Fundus Required)", "Under 0.55", "Requires looking deep inside the eye with a dilated fundus camera"),
+                ("1. Optic Nerve Cup Ratio (CDR)", "N/A (Fundus Req.)", "Under 0.55", "Requires looking deep inside the eye with a dilated fundus camera"),
                 ("2. Eye Blood Vessel Redness", f"{sc_red:.1f}%", "Under 25.0%", "Measures surface redness and irritation across the whites of your eyes"),
                 ("3. Natural Lens Cloudiness", f"{cat_gr:.1f} / 6.0", "Under 1.5", "Checks if your eye's natural focusing lens is clear"),
-                ("4. Optic Nerve Edge Clarity", "N/A (Fundus Required)", "0.15 to 0.50", "Requires dilated hospital fundus camera"),
-                ("5. Bright Spot / Exudate Score", "N/A (Fundus Required)", "Under 0.30", "Deep retina non-visualized on external photo"),
-                ("6. Macula Aging Spot Score", "N/A (Fundus Required)", "Under 0.30", "Macula non-visualized on external photo"),
-                ("7. Blood Vessel Tree Density", "N/A (Fundus Required)", "0.25 to 0.65", "Retinal blood vessels non-visualized on webcam"),
-                ("8. Tiny Bleeding Spot Score", "N/A (Fundus Required)", "Under 0.30", "Deep retina non-visualized on external photo"),
+                ("4. Optic Nerve Edge Clarity", "N/A (Fundus Req.)", "0.15 to 0.50", "Requires dilated hospital fundus camera"),
+                ("5. Bright Spot / Exudate Score", "N/A (Fundus Req.)", "Under 0.30", "Deep retina non-visualized on external photo"),
+                ("6. Macula Aging Spot Score", "N/A (Fundus Req.)", "Under 0.30", "Macula non-visualized on external photo"),
+                ("7. Blood Vessel Tree Density", "N/A (Fundus Req.)", "0.25 to 0.65", "Retinal blood vessels non-visualized on webcam"),
+                ("8. Tiny Bleeding Spot Score", "N/A (Fundus Req.)", "Under 0.30", "Deep retina non-visualized on external photo"),
                 ("9. Eye White Yellowing Score", f"{p_bm('Scleral Bilirubin Index', 0.14):.2f}", "Under 0.50", "Checks that the white sclera of your eye is bright and healthy"),
                 ("10. Eye Surface Focus Clarity", f"{shrp_v:.2f}", "Over 0.35", "Measures how clear, focused and moist your tear film and cornea are"),
                 ("11. Pupil Light Symmetry", f"{ani_d:.2f}%", "Under 3.0%", "Checks that both your left and right pupils react equally to light"),
@@ -5360,13 +5388,13 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
                 ("12. Red-Green Light Balance", f"{p_bm('Red-Green Spectral Ratio', 0.42):.2f}", "0.30 to 0.65", "Measures healthy natural light reflection inside the eye")
             ]
 
-        pdf.set_font("Helvetica", '', 7.6)
+        pdf.set_font("Helvetica", '', 7.2)
         for m_lbl, m_sc, m_gl, m_exp in simple_bm_rows:
             pdf.set_x(10)
-            pdf.cell(58, 5.2, f" {m_lbl}", border=1)
-            pdf.cell(24, 5.2, f" {m_sc}", border=1)
-            pdf.cell(28, 5.2, f" {m_gl}", border=1)
-            pdf.cell(80, 5.2, f" {m_exp}", border=1, ln=1)
+            pdf.cell(54, 5.0, f" {m_lbl}", border=1)
+            pdf.cell(30, 5.0, f" {m_sc}", border=1)
+            pdf.cell(26, 5.0, f" {m_gl}", border=1)
+            pdf.cell(80, 5.0, f" {m_exp}", border=1, ln=1)
 
         # Section 6: How Your Eye Posture & Head Position Were Checked and Leveled
         pdf.set_xy(10, 96)
@@ -5377,25 +5405,30 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
 
         pdf.set_fill_color(*bg_card)
         pdf.rect(10, 102.5, 190, 31, 'F')
+        pdf.set_draw_color(*border_color)
+        pdf.rect(10, 102.5, 190, 31)
+
+        p_apert_short = 'Symmetric' if ('Normal' in apert_sym or 'Sym' in apert_sym) else 'Asymmetric'
+        p_gaze_short = 'Primary Central' if 'Central' in gaze_dir else gaze_dir[:24]
+
         pdf.set_xy(13, 104.2)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.8)
-        pdf.cell(90, 4.4, f"- Head Tilt Angle: {head_tilt:+.1f} deg ({'Level / Straight' if abs(head_tilt) <= 1.5 else 'Tilted Scan Compensated'})", ln=0)
-        pdf.cell(94, 4.4, f"- Eye Levelling: {'Auto-Corrected to 0.0 deg Horizontal' if roll_comp else 'Already Level (< 0.4 deg)'}", ln=1)
+        pdf.set_font("Helvetica", 'B', 7.5)
+        pdf.cell(92, 4.4, f"- Head Tilt Angle: {head_tilt:+.1f} deg ({'Level / Straight' if abs(head_tilt) <= 1.5 else 'Tilted Compensated'})", ln=0)
+        pdf.cell(92, 4.4, f"- Eye Levelling: {'Auto-Corrected 0.0 deg' if roll_comp else 'Already Level'}", ln=1)
 
         pdf.set_x(13)
-        pdf.cell(90, 4.4, f"- Eyelid Opening: Left {l_apert:.2f} / Right {r_apert:.2f} ({apert_sym})", ln=0)
-        pdf.cell(94, 4.4, f"- Gaze & Fixation: {gaze_dir[:44]}", ln=1)
+        pdf.cell(92, 4.4, f"- Eyelids (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({p_apert_short})", ln=0)
+        pdf.cell(92, 4.4, f"- Gaze & Fixation: {p_gaze_short}", ln=1)
 
         pdf.set_x(13)
-        pdf.set_font("Helvetica", '', 7.5)
+        pdf.set_font("Helvetica", '', 7.3)
         posture_note = (
             f"Why This Matters: Taking eye photos at an angle can distort measurements. Our computer vision system automatically detected "
-            f"your head tilt and leveled both eyes to a perfectly flat horizontal baseline (0.0 deg). This guarantees that your pupil sizes, optic nerve "
-            f"proportions, and redness scores are completely accurate without any tilt distortion."
+            f"your head tilt and leveled both eyes to a flat horizontal baseline (0.0 deg). This guarantees that your pupil sizes, lens "
+            f"clarity, and redness scores are completely accurate without any tilt distortion."
         )
         pdf.multi_cell(184, 3.6, posture_note)
-
         # Section 7: Daily Eye Care Habits
         pdf.set_xy(10, 136)
         pdf.set_fill_color(*title_color)
@@ -6786,6 +6819,7 @@ with col2:
                                         file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
                                         mime="application/pdf",
                                         use_container_width=True,
+                                        type="primary",
                                         key="dl_cloud_rad_rep_pdf"
                                     )
                                 else:

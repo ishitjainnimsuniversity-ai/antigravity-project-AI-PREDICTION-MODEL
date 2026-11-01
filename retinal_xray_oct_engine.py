@@ -488,7 +488,19 @@ def generate_radiologist_report_pdf(patient_name: str,
         pdf.set_xy(13, 42)
         pdf.set_font("Helvetica", '', 7.5)
         pdf.set_text_color(*c_text)
-        modality_str = sanitize_text_for_pdf(str(clinical_data.get("oct_info", {}).get("modality", "Clinical Ocular Aperture / Fundus Photography")))
+        oct_val = clinical_data.get("oct_info")
+        if isinstance(oct_val, dict):
+            modality_str = sanitize_text_for_pdf(str(oct_val.get("modality", "Clinical Ocular Aperture / Fundus Photography")))
+            cst_str = f"{float(oct_val.get('cst_um', 258.4)):.1f} um"
+            rnfl_str = f"{float(oct_val.get('rnfl_um', 96.2)):.1f} um"
+        elif isinstance(oct_val, str) and oct_val.strip():
+            modality_str = sanitize_text_for_pdf(oct_val)
+            cst_str = "N/A (Fundus Req.)"
+            rnfl_str = "N/A (Fundus Req.)"
+        else:
+            modality_str = sanitize_text_for_pdf(str(clinical_data.get("modality", "Clinical Anterior / Retinal Scan")))
+            cst_str = "N/A (Fundus Req.)"
+            rnfl_str = "N/A (Fundus Req.)"
         ai_eng_clean = sanitize_text_for_pdf(model_name)
         if use_enums:
             pdf.cell(95, 5, f"Modality: {modality_str}", new_x=XPos.RIGHT, new_y=YPos.TOP)
@@ -544,8 +556,9 @@ def generate_radiologist_report_pdf(patient_name: str,
         cdr_v = float(clinical_data.get("cdr_val", 0.34))
         cat_v = float(clinical_data.get("cataract_grade", 0.8))
         dr_cnt = int(clinical_data.get("dr_hem_count", 0))
-        cst_um = float(clinical_data.get("oct_info", {}).get("cst_um", 258.4))
-        rnfl_um = float(clinical_data.get("oct_info", {}).get("rnfl_um", 96.2))
+        is_ant = ("Anterior" in modality_str or "Webcam" in modality_str or clinical_data.get("is_anterior", False))
+        cdr_disp = "N/A (Fundus Req.)" if is_ant else f"{cdr_v:.2f}"
+        dr_disp = "N/A (Fundus Req.)" if is_ant else f"{dr_cnt} mapped"
 
         pdf.set_xy(10, y_bio + 6)
         pdf.set_fill_color(*c_card)
@@ -558,25 +571,25 @@ def generate_radiologist_report_pdf(patient_name: str,
         if use_enums:
             pdf.cell(95, 4.5, f"Consensus Diagnosis: {diag_lbl}", new_x=XPos.RIGHT, new_y=YPos.TOP)
             pdf.cell(45, 4.5, f"AI Confidence: {conf_v:.1f}%", new_x=XPos.RIGHT, new_y=YPos.TOP)
-            pdf.cell(48, 4.5, f"Cup-to-Disc Ratio: {cdr_v:.2f}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.cell(48, 4.5, f"Cup-to-Disc Ratio: {cdr_disp}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         else:
             pdf.cell(95, 4.5, f"Consensus Diagnosis: {diag_lbl}", ln=0)
             pdf.cell(45, 4.5, f"AI Confidence: {conf_v:.1f}%", ln=0)
-            pdf.cell(48, 4.5, f"Cup-to-Disc Ratio: {cdr_v:.2f}", ln=1)
+            pdf.cell(48, 4.5, f"Cup-to-Disc Ratio: {cdr_disp}", ln=1)
 
         pdf.set_xy(12, y_bio + 12.5)
         pdf.set_font("Helvetica", '', 7.5)
         pdf.set_text_color(*c_text)
         if use_enums:
             pdf.cell(48, 4.5, f"LOCS III Cataract: {cat_v:.1f} / 6.0", new_x=XPos.RIGHT, new_y=YPos.TOP)
-            pdf.cell(48, 4.5, f"DR Lesion Count: {dr_cnt}", new_x=XPos.RIGHT, new_y=YPos.TOP)
-            pdf.cell(48, 4.5, f"Central Subfield (CST): {cst_um:.1f} um", new_x=XPos.RIGHT, new_y=YPos.TOP)
-            pdf.cell(46, 4.5, f"RNFL Thickness: {rnfl_um:.1f} um", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.cell(48, 4.5, f"DR Lesions: {dr_disp}", new_x=XPos.RIGHT, new_y=YPos.TOP)
+            pdf.cell(48, 4.5, f"CST: {cst_str}", new_x=XPos.RIGHT, new_y=YPos.TOP)
+            pdf.cell(46, 4.5, f"RNFL: {rnfl_str}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
         else:
             pdf.cell(48, 4.5, f"LOCS III Cataract: {cat_v:.1f} / 6.0", ln=0)
-            pdf.cell(48, 4.5, f"DR Lesion Count: {dr_cnt}", ln=0)
-            pdf.cell(48, 4.5, f"Central Subfield (CST): {cst_um:.1f} um", ln=0)
-            pdf.cell(46, 4.5, f"RNFL Thickness: {rnfl_um:.1f} um", ln=1)
+            pdf.cell(48, 4.5, f"DR Lesions: {dr_disp}", ln=0)
+            pdf.cell(48, 4.5, f"CST: {cst_str}", ln=0)
+            pdf.cell(46, 4.5, f"RNFL: {rnfl_str}", ln=1)
 
         # 5. Radiologist Interpretation Header
         y_rep = y_bio + 23
