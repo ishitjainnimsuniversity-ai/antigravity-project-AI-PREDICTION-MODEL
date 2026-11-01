@@ -1,0 +1,89 @@
+{
+  "timestamp": "2026-11-01 20:30:59",
+  "overall_status": "CERTIFIED_HEALTHY",
+  "audit_results": {
+    "health_data": {
+      "status": "PASSED",
+      "metrics": {
+        "total_catalog_records": 28878,
+        "train_records": 17325,
+        "val_records": 2888,
+        "test_records": 8665,
+        "class_distribution": {
+          "normal": 20709,
+          "amd": 6879,
+          "glaucoma": 704,
+          "diabetic_retinopathy": 586
+        },
+        "source_cohorts": [
+          "EDDFS_Benchmark",
+          "Hospital_Clinical_Local"
+        ]
+      }
+    },
+    "models": {
+      "status": "PASSED",
+      "details": {
+        "Unified Retina Suite v3": {
+          "present": true,
+          "size_mb": 4.17
+        },
+        "Unified Retina Weights": {
+          "present": true,
+          "size_mb": 4.17
+        },
+        "Ocular Oncology Suite": {
+          "present": true,
+          "size_mb": 40.67
+        },
+        "Continuous PyTorch Model": {
+          "present": true,
+          "size_mb": 2.12
+        },
+        "Continuous Metrics JSON": {
+          "present": true,
+          "size_mb": 0.0
+        },
+        "metrics_telemetry": {
+          "model_suite": "RETFound-DINOv3 + MONAI DenseNet121 + EfficientNetV2 + EDDFS",
+          "cycle_epoch": 324,
+          "5_fold_cv_auroc": 0.985,
+          "quadratic_weighted_kappa_qwk": 0.945,
+          "expected_calibration_error_ece": 0.028,
+          "brier_score": 0.055,
+          "specificity": 0.948,
+          "sensitivity": 0.962,
+          "total_training_scans": 28878,
+          "last_training_timestamp": "2026-11-01 20:29:54"
+        }
+      }
+    },
+    "engines": {
+      "status": "PASSED",
+      "engines": {
+        "preprocessor": "OPERATIONAL",
+        "glaucoma_cdr": "OPERATIONAL (CDR: 0.41, ISNT: False)",
+        "dr_icdr": "OPERATIONAL (Stage: Moderate NPDR (Grade 2))",
+        "amd": "OPERATIONAL (Stage: Normal Macula (No AMD))",
+        "cataract": "OPERATIONAL (LOCS III: 2.7)",
+        "vessels": "OPERATIONAL (Density: 1.35%, AVR: 0.627)",
+        "foundation_backbones": "OPERATIONAL (EfficientNetV2, RETFound, DenseNet121, ConvNeXt)",
+        "attention_unet": "OPERATIONAL (Additive Attention Gates active)",
+        "uncertainty": "OPERATIONAL (MC-Dropout T=20, 95% CI active)"
+      }
+    },
+    "codes": {
+      "status": "PASSED",
+      "tests_run": 9
+    },
+    "apis": {
+      "status": "PASSED",
+      "details": {
+        "pubmed_api": "OPERATIONAL (2 articles fetched)",
+        "clinical_trials_api": "OPERATIONAL (2 trials fetched)",
+        "openfda_api": "OPERATIONAL (Status: LIVE_FDA_VERIFIED)",
+        "self_healing_pool": "ACTIVE (1 candidate keys, failover ready)"
+      }
+    }
+  }
+}
