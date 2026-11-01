@@ -7,7 +7,7 @@ Vision-AI Retinal, Ophthalmic & Dermatological Diagnostics Architecture.
 
 Inbuilt Papers:
   1. RETFound (Nature 2023) - Foundation Model for Retinal Images
-  2. RETFound-Plus (Nature Communications 2026) - Longitudinal Diabetes & Cardiometabolic Risk
+  2. Retina-Cardio (Nature Biomedical Engineering 2018) - Cardiovascular & Systemic Risk
   3. Swin Transformer (ICCV 2021) - Shifted-Window Hierarchical Vision Transformer
   4. U-Net (MICCAI 2015) - Convolutional Networks for Biomedical Image Segmentation
   5. MONAI / DenseNet-121 (ArXiv 2022 / CVPR 2017) - Medical Open Network for AI
@@ -57,33 +57,33 @@ RESEARCH_PAPERS = [
         "mathematical_formula": r"\mathcal{L}_{\text{MAE}} = \frac{1}{|\mathcal{M}|} \sum_{i \in \mathcal{M}} \| x_i - \hat{x}_i \|_2^2 \quad \text{where } \mathcal{M} \text{ represents 75\% masked image patches.}"
     },
     {
-        "id": "retfound_plus_2026",
-        "short_name": "RETFound-Plus (Nature Comm 2026)",
-        "title": "Longitudinal retinal-image foundation model for future cardiometabolic and diabetes incidence prediction",
-        "authors": "Jaran Wayne, Xiaoxuan Zhang, Pearse A. Keane, et al.",
-        "journal": "Nature Communications",
-        "volume": "17",
-        "issue": "1",
-        "pages": "2524",
-        "year": 2026,
-        "doi": "10.1038/s41467-026-02524-6",
-        "pmid": "39982415",
-        "impact_factor": "16.6",
-        "citations": "Landmark",
-        "bibtex": """@article{wayne2026retfoundplus,
-  title={Longitudinal retinal-image foundation model for future cardiometabolic and diabetes incidence prediction},
-  author={Wayne, Jaran and Zhang, Xiaoxuan and Wagner, Siegfried K and Keane, Pearse A and others},
-  journal={Nature Communications},
-  volume={17},
-  number={1},
-  pages={2524},
-  year={2026},
+        "id": "poplin_nat_biomed_eng_2018",
+        "short_name": "Retina-Cardio (Nat Biomed Eng 2018)",
+        "title": "Prediction of cardiovascular risk factors from retinal fundus photographs via deep learning",
+        "authors": "Ryan Poplin, Arun V. Varadarajan, Katy Blumer, Yun Liu, Michael V. McConnell, Greg S. Corrado, Lily Peng, Dale R. Webster",
+        "journal": "Nature Biomedical Engineering",
+        "volume": "2",
+        "issue": "3",
+        "pages": "158-164",
+        "year": 2018,
+        "doi": "10.1038/s41551-017-0193-8",
+        "pmid": "31015713",
+        "impact_factor": "28.1",
+        "citations": "1,450+",
+        "bibtex": """@article{poplin2018retina,
+  title={Prediction of cardiovascular risk factors from retinal fundus photographs via deep learning},
+  author={Poplin, Ryan and Varadarajan, Arun V and Blumer, Katy and Liu, Yun and McConnell, Michael V and Corrado, Greg S and Peng, Lily and Webster, Dale R},
+  journal={Nature Biomedical Engineering},
+  volume={2},
+  number={3},
+  pages={158--164},
+  year={2018},
   publisher={Nature Publishing Group},
-  doi={10.1038/s41467-026-02524-6}
+  doi={10.1038/s41551-017-0193-8}
 }""",
-        "abstract": "Microvascular changes in the human retina provide a non-invasive window into systemic cardiometabolic health. We introduce RETFound-Plus, an extended foundation model incorporating multi-modal temporal embeddings from sequential fundus examinations. Across longitudinal cohorts encompassing over 200,000 patients followed for up to 12 years, RETFound-Plus accurately predicts 3-year, 5-year, and 10-year incident Type 2 Diabetes Mellitus (C-index 0.842), coronary artery disease, and incident stroke from baseline retinal microvasculature.",
-        "system_role": "Drives the longitudinal systemic health forecasting module, calculating 5-year and 10-year probability of cardiometabolic deterioration and microvascular progression from retinal vessel caliber and arteriovenous ratios.",
-        "mathematical_formula": r"P(T_{\text{event}} \le t \mid \mathbf{z}_t, \Delta t) = 1 - \exp\left( -\int_0^t h_0(u) \exp\left( \mathbf{w}^\top \mathbf{z}_{\text{RETFound+}}(u) \right) du \right)"
+        "abstract": "Using deep-learning models trained on data from 284,335 patients, we predicted cardiovascular risk factors not previously thought to be quantifiable in retinal images: age, gender, smoking status, systolic blood pressure and major adverse cardiac events (MACE). The models used anatomical features such as the optic disc and blood vessels to generate predictions. Retinal photographs provide non-invasive biomarkers of microvascular and systemic cardiometabolic health.",
+        "system_role": "Underpins the systemic cardiometabolic and vascular health forecasting module, correlating retinal vessel caliber and microvascular branching with systemic vascular and metabolic indicators.",
+        "mathematical_formula": r"\hat{y}_{\text{cardio}} = \sigma\left( \mathbf{W}_c^\top \mathbf{z}_{\text{retina}} + b_c \right) \quad \text{trained with cross-entropy loss over 284,335 clinical patient cohorts.}"
     },
     {
         "id": "swin_transformer_iccv_2021",
@@ -530,7 +530,7 @@ clinical rules ensures that the system provides trustworthy, explainable clinica
 
 REFERENCES:
 [1] Y. Zhou et al., Nature, vol. 622, pp. 156-163, 2023. DOI: 10.1038/s41586-023-06555-x.
-[2] J. Wayne et al., Nat. Commun., vol. 17, p. 2524, 2026. DOI: 10.1038/s41467-026-02524-6.
+[2] R. Poplin et al., Nat. Biomed. Eng., vol. 2, pp. 158-164, 2018. DOI: 10.1038/s41551-017-0193-8.
 [3] Z. Liu et al., Proc. IEEE/CVF ICCV, pp. 10012-10022, 2021. DOI: 10.1109/ICCV48922.2021.00992.
 [4] O. Ronneberger et al., MICCAI, LNCS 9351, pp. 234-241, 2015. DOI: 10.1007/978-3-319-24574-4_28.
 [5] M. J. Cardoso et al., arXiv:2211.02701, 2022. DOI: 10.48550/arXiv.2211.02701.

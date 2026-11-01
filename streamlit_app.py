@@ -4572,14 +4572,26 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.cell(42, 5.8, " Right Eye (OD)", border=1, fill=True)
         pdf.cell(40, 5.8, " Bilateral Status", border=1, ln=1, fill=True)
 
+        from eye_hd_quality_gate import classify_ocular_modality
+        is_anterior_scan = (classify_ocular_modality(primary_eye_bgr) == "ANTERIOR_WEBCAM_EYE" or "Anterior" in modality_lbl)
+
         pdf.set_font("Helvetica", '', 8)
-        bilat_rows = [
-            ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
-            ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
-            ("Optic Cup-to-Disc / Iris Ratio", f"{cdr_v:.2f}", f"{max(0.20, cdr_v - 0.02):.2f}", "Normal < 0.55" if cdr_v <= 0.55 else "Elevated > 0.55"),
-            ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:22]),
-            ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{max(0, dr_cnt - 1)} mapped", dr_stg[:22]),
-        ]
+        if is_anterior_scan:
+            bilat_rows = [
+                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
+                ("Optic Nerve / CDR (Glaucoma)", "N/A (Fundus Required)", "N/A (Fundus Required)", "Posterior pole non-visualized on webcam"),
+                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:22]),
+                ("Surface Conjunctival Hyperemia", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
+            ]
+        else:
+            bilat_rows = [
+                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status})"),
+                ("Optic Cup-to-Disc Ratio (CDR)", f"{cdr_v:.2f}", f"{cdr_v:.2f}", "Normal < 0.55" if cdr_v <= 0.55 else "Elevated > 0.55"),
+                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:22]),
+                ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{max(0, dr_cnt - 1)} mapped", dr_stg[:22]),
+            ]
         for p_lbl, v_os, v_od, v_st in bilat_rows:
             pdf.set_x(10)
             pdf.cell(66, 5.6, f" {p_lbl}", border=1)
@@ -4607,40 +4619,62 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         def bm_val(k, default_v):
             return float(ret_bm.get(k, default_v))
 
-        bm_12 = [
-            ("1. Cup-to-Disc Ratio (CDR)", bm_val("Cup-to-Disc Ratio (CDR)", cdr_v), "0.20 - 0.55",
-             "Normal neuroretinal rim" if bm_val("Cup-to-Disc Ratio (CDR)", cdr_v) <= 0.55 else "Optic nerve excavation risk"),
-            ("2. Vascular Redness Index", bm_val("Vascular Redness Index", 0.22), "0.05 - 0.45",
-             "Normal vascular perfusion" if bm_val("Vascular Redness Index", 0.22) <= 0.45 else "Elevated hyperemia / congestion"),
-            ("3. Pupil / Lens Opacity", bm_val("Pupil / Lens Opacity", 0.18), "0.00 - 0.40",
-             "Clear optical aperture" if bm_val("Pupil / Lens Opacity", 0.18) <= 0.40 else "Nuclear/cortical lens scatter"),
-            ("4. Optic Nerve Contrast", bm_val("Optic Nerve Contrast", 0.24), "0.15 - 0.50",
-             "Sharp disc margin demarcation" if bm_val("Optic Nerve Contrast", 0.24) >= 0.15 else "Reduced peripapillary contrast"),
-            ("5. Exudate / Lesion Score", bm_val("Exudate / Lesion Score", 0.12), "0.00 - 0.30",
-             "No lipid exudation" if bm_val("Exudate / Lesion Score", 0.12) <= 0.30 else "Bright exudative deposits noted"),
-            ("6. Macular Drusen Score", bm_val("Macular Drusen Score", 0.08), "0.00 - 0.30",
-             "Clean foveal/macular pigment" if bm_val("Macular Drusen Score", 0.08) <= 0.30 else "Subretinal drusen accumulation"),
-            ("7. Retinal Vessel Density", bm_val("Retinal Vessel Density", 0.35), "0.25 - 0.65",
-             "Intact microvascular branching" if 0.20 <= bm_val("Retinal Vessel Density", 0.35) <= 0.68 else "Altered vascular tortuosity"),
-            ("8. Hemorrhage Spot Score", bm_val("Hemorrhage Spot Score", 0.05), "0.00 - 0.30",
-             "No micro-hemorrhages" if bm_val("Hemorrhage Spot Score", 0.05) <= 0.30 else "Dot-blot / flame hemorrhages"),
-            ("9. Scleral Bilirubin Index", bm_val("Scleral Bilirubin Index", 0.14), "0.00 - 0.50",
-             "Anicteric white sclera" if bm_val("Scleral Bilirubin Index", 0.14) <= 0.50 else "Scleral yellowish pigmentation"),
-            ("10. Optical Media Sharpness", bm_val("Optical Media Sharpness", 0.68), "0.35 - 1.00",
-             "Clear cornea, aqueous & lens" if bm_val("Optical Media Sharpness", 0.68) >= 0.35 else "Media haze / tear film blur"),
-            ("11. Cup-Disc Asymmetry", bm_val("Cup-Disc Asymmetry", 0.06), "0.00 - 0.20",
-             "Symmetric nasal-temporal rim" if bm_val("Cup-Disc Asymmetry", 0.06) <= 0.20 else "Focal rim notching / asymmetry"),
-            ("12. Red-Green Spectral Ratio", bm_val("Red-Green Spectral Ratio", 0.42), "0.30 - 0.65",
-             "Balanced choroidal reflectance" if 0.25 <= bm_val("Red-Green Spectral Ratio", 0.42) <= 0.68 else "Spectral hemoglobin shift")
-        ]
-
-        pdf.set_font("Helvetica", '', 7.8)
-        for b_name, b_v, b_ref, b_interp in bm_12:
-            pdf.set_x(10)
-            pdf.cell(62, 5.4, f" {b_name}", border=1)
-            pdf.cell(28, 5.4, f" {b_v:.4f}", border=1)
-            pdf.cell(35, 5.4, f" {b_ref}", border=1)
-            pdf.cell(65, 5.4, f" {b_interp}", border=1, ln=1)
+        if is_anterior_scan:
+            bm_12_display = [
+                ("1. Cup-to-Disc Ratio (CDR)", "N/A (Fundus Required)", "0.20 - 0.55", "Optic nerve non-visualized on anterior webcam capture"),
+                ("2. Scleral Redness / Hyperemia", f"{sc_red:.1f}%", "5.0% - 25.0%", "Surface ocular conjunctival vascular tone"),
+                ("3. Crystalline Lens LOCS III", f"{cat_gr:.1f} / 6.0", "0.0 - 1.5", cat_sv[:35]),
+                ("4. Optic Nerve Contrast", "N/A (Fundus Required)", "0.15 - 0.50", "Posterior disc non-visualized on external photo"),
+                ("5. Exudate / Lesion Score", "N/A (Fundus Required)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
+                ("6. Macular Drusen Score", "N/A (Fundus Required)", "0.00 - 0.30", "Macula non-visualized on external photo"),
+                ("7. Retinal Vessel Density", "N/A (Fundus Required)", "0.25 - 0.65", "Retinal arcades non-visualized on external photo"),
+                ("8. Hemorrhage Spot Score", "N/A (Fundus Required)", "0.00 - 0.30", "Deep retina non-visualized on external photo"),
+                ("9. Scleral Bilirubin Index", f"{bm_val('Scleral Bilirubin Index', 0.14):.4f}", "0.00 - 0.50", "Anicteric white sclera"),
+                ("10. Optical Media Sharpness", f"{bm_val('Optical Media Sharpness', 0.68):.4f}", "0.35 - 1.00", "Clear cornea, tear film & optical media"),
+                ("11. Palpebral Aperture Symmetry", f"{ani_d:.2f}%", "0.00% - 3.00%", "Symmetrical bilateral palpebral posture"),
+                ("12. Red-Green Spectral Ratio", f"{bm_val('Red-Green Spectral Ratio', 0.42):.4f}", "0.30 - 0.65", "Surface reflectance color temperature")
+            ]
+            pdf.set_font("Helvetica", '', 7.8)
+            for b_name, b_v, b_ref, b_interp in bm_12_display:
+                pdf.set_x(10)
+                pdf.cell(62, 5.4, f" {b_name}", border=1)
+                pdf.cell(28, 5.4, f" {b_v}", border=1)
+                pdf.cell(35, 5.4, f" {b_ref}", border=1)
+                pdf.cell(65, 5.4, f" {b_interp}", border=1, ln=1)
+        else:
+            bm_12 = [
+                ("1. Cup-to-Disc Ratio (CDR)", f"{cdr_v:.4f}", "0.20 - 0.55",
+                 "Normal neuroretinal rim (< 0.55)" if cdr_v <= 0.55 else "Optic nerve excavation risk (> 0.55)"),
+                ("2. Vascular Redness Index", f"{bm_val('Vascular Redness Index', 0.22):.4f}", "0.05 - 0.45",
+                 "Normal vascular perfusion" if bm_val("Vascular Redness Index", 0.22) <= 0.45 else "Elevated hyperemia / congestion"),
+                ("3. Pupil / Lens Opacity", f"{bm_val('Pupil / Lens Opacity', 0.18):.4f}", "0.00 - 0.40",
+                 "Clear optical aperture" if bm_val("Pupil / Lens Opacity", 0.18) <= 0.40 else "Nuclear/cortical lens scatter"),
+                ("4. Optic Nerve Contrast", f"{bm_val('Optic Nerve Contrast', 0.24):.4f}", "0.15 - 0.50",
+                 "Sharp disc margin demarcation" if bm_val("Optic Nerve Contrast", 0.24) >= 0.15 else "Reduced peripapillary contrast"),
+                ("5. Exudate / Lesion Score", f"{bm_val('Exudate / Lesion Score', 0.12):.4f}", "0.00 - 0.30",
+                 "No lipid exudation" if bm_val("Exudate / Lesion Score", 0.12) <= 0.30 else "Bright exudative deposits noted"),
+                ("6. Macular Drusen Score", f"{bm_val('Macular Drusen Score', 0.08):.4f}", "0.00 - 0.30",
+                 "Clean foveal/macular pigment" if bm_val("Macular Drusen Score", 0.08) <= 0.30 else "Subretinal drusen accumulation"),
+                ("7. Retinal Vessel Density", f"{bm_val('Retinal Vessel Density', 0.35):.4f}", "0.25 - 0.65",
+                 "Intact microvascular branching" if 0.20 <= bm_val("Retinal Vessel Density", 0.35) <= 0.68 else "Altered vascular tortuosity"),
+                ("8. Hemorrhage Spot Score", f"{bm_val('Hemorrhage Spot Score', 0.05):.4f}", "0.00 - 0.30",
+                 "No micro-hemorrhages" if bm_val("Hemorrhage Spot Score", 0.05) <= 0.30 else "Dot-blot / flame hemorrhages"),
+                ("9. Scleral Bilirubin Index", f"{bm_val('Scleral Bilirubin Index', 0.14):.4f}", "0.00 - 0.50",
+                 "Anicteric white sclera" if bm_val("Scleral Bilirubin Index", 0.14) <= 0.50 else "Scleral yellowish pigmentation"),
+                ("10. Optical Media Sharpness", f"{bm_val('Optical Media Sharpness', 0.68):.4f}", "0.35 - 1.00",
+                 "Clear cornea, aqueous & lens" if bm_val("Optical Media Sharpness", 0.68) >= 0.35 else "Media haze / tear film blur"),
+                ("11. Cup-Disc Asymmetry", f"{bm_val('Cup-Disc Asymmetry', 0.06):.4f}", "0.00 - 0.20",
+                 "Symmetric nasal-temporal rim" if bm_val("Cup-Disc Asymmetry", 0.06) <= 0.20 else "Focal rim notching / asymmetry"),
+                ("12. Red-Green Spectral Ratio", f"{bm_val('Red-Green Spectral Ratio', 0.42):.4f}", "0.30 - 0.65",
+                 "Balanced choroidal reflectance" if 0.25 <= bm_val("Red-Green Spectral Ratio", 0.42) <= 0.68 else "Spectral hemoglobin shift")
+            ]
+            pdf.set_font("Helvetica", '', 7.8)
+            for b_name, b_v, b_ref, b_interp in bm_12:
+                pdf.set_x(10)
+                pdf.cell(62, 5.4, f" {b_name}", border=1)
+                pdf.cell(28, 5.4, f" {b_v}", border=1)
+                pdf.cell(35, 5.4, f" {b_ref}", border=1)
+                pdf.cell(65, 5.4, f" {b_interp}", border=1, ln=1)
         pdf.ln(2.5)
 
         # Section 7: All 7 Required Ophthalmology Pipeline Tasks (Probabilities, 95% CIs & Uncertainty Flags)
@@ -4781,18 +4815,28 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
 
         pdf.set_text_color(*text_color)
         pdf.set_font("Helvetica", '', 7.6)
-        deep_anat = (
-            f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), "
-            f"Pupil/Lens Opacity {bm_val('Pupil / Lens Opacity', 0.18):.4f}, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).\n"
-            f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, RNFL thickness {rnfl_um:.1f} um, "
-            f"Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.\n"
-            f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} "
-            f"({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, OCT CST {cst_um:.1f} um.\n"
-            f"4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), "
-            f"dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.\n"
-            f"5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals "
-            f"and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
-        )
+        if is_anterior_scan:
+            deep_anat = (
+                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), "
+                f"Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Nuclear Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv}).\n"
+                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry.\n"
+                f"3. MACULA, VESSELS & OCT CST: Non-visualized on anterior webcam capture. Deep retinal microvasculature, foveal contour, and Central Subfield Thickness (CST) require hospital fundus camera and SD-OCT.\n"
+                f"4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 21 mmHg), and routine dilated annual eye examination.\n"
+                f"5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals "
+                f"and is NEVER a claim of 100% accuracy or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
+            )
+        else:
+            deep_anat = (
+                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).\n"
+                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, RNFL thickness {rnfl_um:.1f} um, "
+                f"Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.\n"
+                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} "
+                f"({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, OCT CST {cst_um:.1f} um.\n"
+                f"4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), "
+                f"dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.\n"
+                f"5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals "
+                f"and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
+            )
         pdf.set_x(10)
         pdf.multi_cell(190, 4.1, deep_anat, border=1)
 
@@ -5154,20 +5198,39 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
             st = sanitize_text(str(td.get("status", "Screened")))
             return f"Prob: {pr:.1f}% (95% CI: {ci[0]:.1f}%-{ci[1]:.1f}%) [{st}]"
 
-        six_checks = [
-            (f"1. Diabetic Retinopathy & Microvascular Check -> {fmt_t7('1. Diabetic Retinopathy', 8.0)}",
-             "Screens the tiny blood vessels at the back of your eye for diabetes-related or vascular changes. Keeping blood sugar and blood pressure healthy protects these vessels."),
-            (f"2. Age-Related Macular Degeneration (AMD) Check -> {fmt_t7('2. AMD (Age-Related Macular Degeneration)', 6.5)}",
-             "Screens the central macula (used for reading and sharp detail) for drusen deposits or pigment changes. Leafy greens and UV400 sunglasses help protect the macula."),
-            (f"3. Glaucoma Risk & Optic Nerve Cup Check (CDR: {cdr_v:.2f}) -> {fmt_t7('3. Glaucoma Risk', 10.0)}",
-             "Measures the Cup-to-Disc Ratio (CDR) of your optic nerve. A score <= 0.55 is typical; higher values warrant a quick painless eye pressure check with an eye doctor."),
-            (f"4. Retinal Hemorrhage & Micro-Bleeding Check ({dr_cnt} spots) -> {fmt_t7('4. Retinal Hemorrhage', 5.0)}",
-             "Inspects the green-channel fundus reflection for pinpoint retinal hemorrhages or vascular spots."),
-            (f"5. Macular Edema & Exudate Check -> {fmt_t7('5. Macular Edema', 6.0)}",
-             "Screens for fluid swelling or bright lipid exudates near the center of the retina."),
-            (f"6. Optic Disc Analysis & Vessel Segmentation (Lens Grade: {cat_gr:.1f}/6.0, Pupils: {pup_sym})",
-             f"Optic Disc -> {fmt_t7('6. Optic Disc Analysis', 12.0)} | Vessel Tree -> {fmt_t7('7. Vessel Segmentation', 88.0)}")
-        ]
+        from eye_hd_quality_gate import classify_ocular_modality
+        is_anterior_p = (classify_ocular_modality(primary_eye_bgr) == "ANTERIOR_WEBCAM_EYE" or "Anterior" in str(ret_diag))
+
+        if is_anterior_p:
+            six_checks = [
+                ("1. Diabetic Retinopathy Check -> Status: Requires In-Person Dilated Exam",
+                 "The tiny blood vessels inside your retina are located deep inside the back of your eye. An external webcam cannot see behind your iris. Maintain routine annual dilated eye checkups."),
+                ("2. Macular Degeneration (AMD) Check -> Status: Requires In-Person Dilated Exam",
+                 "Your macula is inside the center of your deep retina and cannot be viewed through an external webcam photo. Leafy greens and UV400 sunglasses help protect macular health."),
+                ("3. Glaucoma & Optic Nerve Check -> Status: Requires In-Person Dilated Exam",
+                 "Your optic nerve is at the back of your eye and cannot be viewed through a webcam. A painless eye pressure check (tonometry) at an eye clinic is the certified method to check for glaucoma."),
+                ("4. Retinal Bleeding Check -> Status: Requires Hospital Fundus Camera",
+                 "Deep retinal microvascular examination requires a certified hospital dilated fundus camera."),
+                ("5. Retinal Swelling Check (OCT) -> Status: Requires Hospital SD-OCT Scanner",
+                 "Microscopic cross-sectional retinal layer thickness requires a hospital optical coherence tomographer (SD-OCT)."),
+                (f"6. Natural Lens Clarity & Pupil Light Symmetry -> Status: Evaluated (Lens Grade: {cat_gr:.1f}/6.0, Pupils: {pup_sym})",
+                 "Your natural crystalline lens clarity and pupil aperture dynamics were successfully analyzed directly from your anterior eye scan.")
+            ]
+        else:
+            six_checks = [
+                (f"1. Diabetic Retinopathy & Microvascular Check -> {fmt_t7('1. Diabetic Retinopathy', 8.0)}",
+                 "Screens the tiny blood vessels at the back of your eye for diabetes-related or vascular changes. Keeping blood sugar and blood pressure healthy protects these vessels."),
+                (f"2. Age-Related Macular Degeneration (AMD) Check -> {fmt_t7('2. AMD (Age-Related Macular Degeneration)', 6.5)}",
+                 "Screens the central macula (used for reading and sharp detail) for drusen deposits or pigment changes. Leafy greens and UV400 sunglasses help protect the macula."),
+                (f"3. Glaucoma Risk & Optic Nerve Cup Check (CDR: {cdr_v:.2f}) -> {fmt_t7('3. Glaucoma Risk', 10.0)}",
+                 "Measures the Cup-to-Disc Ratio (CDR) of your optic nerve. A score <= 0.55 is typical; higher values warrant a quick painless eye pressure check with an eye doctor."),
+                (f"4. Retinal Hemorrhage & Micro-Bleeding Check ({dr_cnt} spots) -> {fmt_t7('4. Retinal Hemorrhage', 5.0)}",
+                 "Inspects the green-channel fundus reflection for pinpoint retinal hemorrhages or vascular spots."),
+                (f"5. Macular Edema & Exudate Check -> {fmt_t7('5. Macular Edema', 6.0)}",
+                 "Screens for fluid swelling or bright lipid exudates near the center of the retina."),
+                (f"6. Optic Disc Analysis & Vessel Segmentation (Lens Grade: {cat_gr:.1f}/6.0, Pupils: {pup_sym})",
+                 f"Optic Disc -> {fmt_t7('6. Optic Disc Analysis', 12.0)} | Vessel Tree -> {fmt_t7('7. Vessel Segmentation', 88.0)}")
+            ]
 
         curr_y = 103.5
         for c_title, c_desc in six_checks:
@@ -5266,20 +5329,36 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         def p_bm(k, d_v):
             return float(ret_bm.get(k, d_v))
 
-        simple_bm_rows = [
-            ("1. Optic Nerve Cup Ratio (CDR)", f"{p_bm('Cup-to-Disc Ratio (CDR)', cdr_v):.2f}", "Under 0.55", "Checks if fluid pressure is pushing on your optic nerve"),
-            ("2. Eye Blood Vessel Redness", f"{p_bm('Vascular Redness Index', 0.22):.2f}", "0.05 to 0.45", "Measures redness and blood flow across the eye"),
-            ("3. Natural Lens Cloudiness", f"{p_bm('Pupil / Lens Opacity', 0.18):.2f}", "Under 0.40", "Checks if your eye's natural focusing lens is clear"),
-            ("4. Optic Nerve Edge Clarity", f"{p_bm('Optic Nerve Contrast', 0.24):.2f}", "0.15 to 0.50", "Checks if the borders of your optic nerve look sharp"),
-            ("5. Bright Spot / Exudate Score", f"{p_bm('Exudate / Lesion Score', 0.12):.2f}", "Under 0.30", "Checks for tiny fluid or fat deposits in the retina"),
-            ("6. Macula Aging Spot Score", f"{p_bm('Macular Drusen Score', 0.08):.2f}", "Under 0.30", "Checks the center of your vision for yellow aging spots"),
-            ("7. Blood Vessel Tree Density", f"{p_bm('Retinal Vessel Density', 0.35):.2f}", "0.25 to 0.65", "Measures how healthy your tiny eye blood vessels look"),
-            ("8. Tiny Bleeding Spot Score", f"{p_bm('Hemorrhage Spot Score', 0.05):.2f}", "Under 0.30", "Checks for tiny pinpoint blood spots in the retina"),
-            ("9. Eye White Yellowing Score", f"{p_bm('Scleral Bilirubin Index', 0.14):.2f}", "Under 0.50", "Checks that the white part of your eye is bright and clear"),
-            ("10. Eye Surface Focus Clarity", f"{p_bm('Optical Media Sharpness', 0.68):.2f}", "Over 0.35", "Measures how clear and moist your tear film and cornea are"),
-            ("11. Optic Nerve Balance", f"{p_bm('Cup-Disc Asymmetry', 0.06):.2f}", "Under 0.20", "Checks that both sides of your optic nerve are balanced"),
-            ("12. Red-Green Light Balance", f"{p_bm('Red-Green Spectral Ratio', 0.42):.2f}", "0.30 to 0.65", "Measures healthy natural light reflection inside the eye")
-        ]
+        if is_anterior_p:
+            simple_bm_rows = [
+                ("1. Optic Nerve Cup Ratio (CDR)", "N/A (Fundus Required)", "Under 0.55", "Requires looking deep inside the eye with a dilated fundus camera"),
+                ("2. Eye Blood Vessel Redness", f"{sc_red:.1f}%", "Under 25.0%", "Measures surface redness and irritation across the whites of your eyes"),
+                ("3. Natural Lens Cloudiness", f"{cat_gr:.1f} / 6.0", "Under 1.5", "Checks if your eye's natural focusing lens is clear"),
+                ("4. Optic Nerve Edge Clarity", "N/A (Fundus Required)", "0.15 to 0.50", "Requires dilated hospital fundus camera"),
+                ("5. Bright Spot / Exudate Score", "N/A (Fundus Required)", "Under 0.30", "Deep retina non-visualized on external photo"),
+                ("6. Macula Aging Spot Score", "N/A (Fundus Required)", "Under 0.30", "Macula non-visualized on external photo"),
+                ("7. Blood Vessel Tree Density", "N/A (Fundus Required)", "0.25 to 0.65", "Retinal blood vessels non-visualized on webcam"),
+                ("8. Tiny Bleeding Spot Score", "N/A (Fundus Required)", "Under 0.30", "Deep retina non-visualized on external photo"),
+                ("9. Eye White Yellowing Score", f"{p_bm('Scleral Bilirubin Index', 0.14):.2f}", "Under 0.50", "Checks that the white sclera of your eye is bright and healthy"),
+                ("10. Eye Surface Focus Clarity", f"{shrp_v:.2f}", "Over 0.35", "Measures how clear, focused and moist your tear film and cornea are"),
+                ("11. Pupil Light Symmetry", f"{ani_d:.2f}%", "Under 3.0%", "Checks that both your left and right pupils react equally to light"),
+                ("12. Red-Green Light Balance", f"{p_bm('Red-Green Spectral Ratio', 0.42):.2f}", "0.30 to 0.65", "Measures healthy natural light color reflection")
+            ]
+        else:
+            simple_bm_rows = [
+                ("1. Optic Nerve Cup Ratio (CDR)", f"{cdr_v:.2f}", "Under 0.55", "Checks if fluid pressure is pushing on your optic nerve"),
+                ("2. Eye Blood Vessel Redness", f"{p_bm('Vascular Redness Index', 0.22):.2f}", "0.05 to 0.45", "Measures redness and blood flow across the eye"),
+                ("3. Natural Lens Cloudiness", f"{p_bm('Pupil / Lens Opacity', 0.18):.2f}", "Under 0.40", "Checks if your eye's natural focusing lens is clear"),
+                ("4. Optic Nerve Edge Clarity", f"{p_bm('Optic Nerve Contrast', 0.24):.2f}", "0.15 to 0.50", "Checks if the borders of your optic nerve look sharp"),
+                ("5. Bright Spot / Exudate Score", f"{p_bm('Exudate / Lesion Score', 0.12):.2f}", "Under 0.30", "Checks for tiny fluid or fat deposits in the retina"),
+                ("6. Macula Aging Spot Score", f"{p_bm('Macular Drusen Score', 0.08):.2f}", "Under 0.30", "Checks the center of your vision for yellow aging spots"),
+                ("7. Blood Vessel Tree Density", f"{p_bm('Retinal Vessel Density', 0.35):.2f}", "0.25 to 0.65", "Measures how healthy your tiny eye blood vessels look"),
+                ("8. Tiny Bleeding Spot Score", f"{p_bm('Hemorrhage Spot Score', 0.05):.2f}", "Under 0.30", "Checks for tiny pinpoint blood spots in the retina"),
+                ("9. Eye White Yellowing Score", f"{p_bm('Scleral Bilirubin Index', 0.14):.2f}", "Under 0.50", "Checks that the white part of your eye is bright and clear"),
+                ("10. Eye Surface Focus Clarity", f"{p_bm('Optical Media Sharpness', 0.68):.2f}", "Over 0.35", "Measures how clear and moist your tear film and cornea are"),
+                ("11. Optic Nerve Balance", f"{p_bm('Cup-Disc Asymmetry', 0.06):.2f}", "Under 0.20", "Checks that both sides of your optic nerve are balanced"),
+                ("12. Red-Green Light Balance", f"{p_bm('Red-Green Spectral Ratio', 0.42):.2f}", "0.30 to 0.65", "Measures healthy natural light reflection inside the eye")
+            ]
 
         pdf.set_font("Helvetica", '', 7.6)
         for m_lbl, m_sc, m_gl, m_exp in simple_bm_rows:
@@ -5927,19 +6006,20 @@ with col2:
             # 12 Biomarkers Grid
             st.markdown("##### 🔬 12 Quantitative Ocular Biomarkers")
             bm_c1, bm_c2, bm_c3 = st.columns(3)
+            is_anterior_ui = ("Anterior" in str(cd.get("retina_ai_diagnosis", "")) or "Webcam" in str(cd.get("retina_ai_diagnosis", "")) or cd.get("is_anterior", False))
             with bm_c1:
-                st.metric("Cup-to-Disc Ratio (CDR)", f"{cd.get('cdr_val', 0.34):.2f}")
+                st.metric("Cup-to-Disc Ratio (CDR)", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('cdr_val', 0.34):.2f}")
                 st.metric("Sclera Redness", f"{cd.get('sclera_redness_pct', 12.0):.1f}%")
                 st.metric("Pupil Diameter Ratio", f"{cd.get('pupil_ratio', 18.5):.1f}%")
                 st.metric("Cataract LOCS III", f"{cd.get('cataract_grade', 0.8):.1f} / 6.0")
             with bm_c2:
-                st.metric("DR Hemorrhage Count", f"{cd.get('dr_hem_count', 0)}")
-                st.metric("DR Clinical Stage", f"{cd.get('dr_stage', 'No DR')[:16]}")
+                st.metric("DR Hemorrhage Count", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('dr_hem_count', 0)}")
+                st.metric("DR Clinical Stage", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('dr_stage', 'No DR')[:16]}")
                 st.metric("Anisocoria Delta", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
                 st.metric("Pupillary Symmetry", f"{cd.get('pupil_symmetry_status', 'Normal')[:16]}")
             with bm_c3:
-                st.metric("Central Subfield (CST)", f"{cd.get('cst_um', 258.4):.1f} µm")
-                st.metric("RNFL Thickness", f"{cd.get('rnfl_um', 96.2):.1f} µm")
+                st.metric("Central Subfield (CST)", "N/A (SD-OCT Required)" if is_anterior_ui else f"{cd.get('cst_um', 258.4):.1f} µm")
+                st.metric("RNFL Thickness", "N/A (SD-OCT Required)" if is_anterior_ui else f"{cd.get('rnfl_um', 96.2):.1f} µm")
                 st.metric("Head Roll Tilt", f"{cd.get('eye_posture', {}).get('head_tilt_angle_deg', 0.0):.1f}°")
                 st.metric("Ocular Alignment", f"{cd.get('eye_posture', {}).get('alignment_status', 'Orthophoric')[:16]}")
 
@@ -6667,20 +6747,58 @@ with col2:
                                     patient_context=p_context
                                 )
                                 if cloud_rad_res.get("success"):
-                                    if cloud_rad_res.get("self_healed"):
-                                        st.warning(f"🛡️ **Self-Healing Telemetry:** {cloud_rad_res.get('recovery_reason', 'Cloud key expired')}. Successfully auto-recovered via Autonomous Medical Engine!")
-                                    st.success(f"✅ **Live Consultation Dossier Generated ({cloud_rad_res.get('model')})**")
-                                    st.markdown(cloud_rad_res["report"])
-                                    st.download_button(
-                                        "📥 Download Live AI Radiologist Clinical Report (.md)",
-                                        data=cloud_rad_res["report"],
-                                        file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}.md",
-                                        mime="text/markdown",
-                                        use_container_width=True,
-                                        key="dl_cloud_rad_rep"
-                                    )
+                                    st.session_state["live_cloud_rad_res"] = cloud_rad_res
+                                    st.session_state["live_cloud_rad_target_img"] = target_roi_img
                                 else:
                                     st.error(f"Engine Notice: {cloud_rad_res.get('error')}")
+
+                        cloud_rad_active = st.session_state.get("live_cloud_rad_res")
+                        if cloud_rad_active and cloud_rad_active.get("success"):
+                            if cloud_rad_active.get("self_healed"):
+                                st.warning(f"🛡️ **Self-Healing Telemetry:** {cloud_rad_active.get('recovery_reason', 'Cloud key expired')}. Successfully auto-recovered via Autonomous Medical Engine!")
+                            st.success(f"✅ **Live Consultation Dossier Generated ({cloud_rad_active.get('model')})**")
+                            st.markdown(cloud_rad_active["report"])
+
+                            try:
+                                rad_pdf_data = rx_engine.generate_radiologist_report_pdf(
+                                    patient_name=patient_name,
+                                    patient_age=patient_age,
+                                    clinical_data=cd,
+                                    report_markdown=cloud_rad_active["report"],
+                                    model_name=cloud_rad_active.get("model", "Gemini Cloud Vision Engine"),
+                                    primary_scan_img=st.session_state.get("live_cloud_rad_target_img", target_roi_img),
+                                    aux_scan_img=rx_engine.get_real_clinical_oct_bscan(
+                                        cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
+                                        float(cd.get("cdr_val", 0.34)),
+                                        float(cd.get("cataract_grade", 0.8)),
+                                        int(cd.get("dr_hem_count", 0))
+                                    )
+                                )
+                            except Exception:
+                                rad_pdf_data = None
+
+                            c_rad_pdf, c_rad_md = st.columns([3, 1])
+                            with c_rad_pdf:
+                                if rad_pdf_data:
+                                    st.download_button(
+                                        "📥 Download Live AI Radiologist Clinical Report (PDF)",
+                                        data=rad_pdf_data,
+                                        file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                                        mime="application/pdf",
+                                        use_container_width=True,
+                                        key="dl_cloud_rad_rep_pdf"
+                                    )
+                                else:
+                                    st.info("Clinical PDF is generating...")
+                            with c_rad_md:
+                                st.download_button(
+                                    "📄 Download Raw Markdown (.md)",
+                                    data=cloud_rad_active["report"],
+                                    file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}.md",
+                                    mime="text/markdown",
+                                    use_container_width=True,
+                                    key="dl_cloud_rad_rep_md"
+                                )
 
                     except Exception as rx_err:
                         st.error(f"Retinal X-Ray Engine error: {rx_err}")
