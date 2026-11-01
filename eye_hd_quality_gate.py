@@ -27,9 +27,17 @@ def classify_ocular_modality(image: np.ndarray) -> str:
       - 'ANTERIOR_WEBCAM_EYE' (Front of eye, eyelids, iris, pupil, lashes)
       - 'POSTERIOR_RETINAL_FUNDUS' (Deep eye interior, orange retina, optic disc, vascular arcade)
       - 'SD_OCT_SCAN' (Cross-sectional retinal tomography)
+      - 'INVALID_EMPTY_FRAME' (Black, unilluminated, lens-covered, or washed out)
     """
     if image is None or image.size == 0:
         return "UNKNOWN"
+
+    mean_val = float(np.mean(image))
+    std_val = float(np.std(image))
+    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
+        return "INVALID_EMPTY_FRAME"
+    if mean_val > 245.0 and std_val < 8.0:
+        return "INVALID_EMPTY_FRAME"
 
     h, w = image.shape[:2]
     # Check color channels
@@ -175,24 +183,27 @@ class EyeQualityGate:
         glare_mask = gray > 250
         reflection_score = float(np.sum(glare_mask) / gray.size * 100.0)
 
-        # Compile Quality Gate Decisions: Lenient & Adaptive
+        # Compile Quality Gate Decisions: Strict Clinical Safety
         guidance = []
         is_hard_rejected = False
 
         if not crop_resolution_adequate or (w < 30 or h < 20):
             is_hard_rejected = True
-            guidance.append("MOVE CLOSER")
+            guidance.append("MOVE CLOSER / EYE RESOLUTION TOO LOW")
 
-        if brightness_score < 10.0 or underexposed_pct > 80.0:
+        if brightness_score < 18.0 or underexposed_pct > 80.0:
             is_hard_rejected = True
-            guidance.append("INCREASE LIGHTING")
-        elif brightness_score > 248.0 and overexposed_pct > 60.0:
+            guidance.append("FRAME UNILLUMINATED / CAMERA LENS COVERED")
+        elif brightness_score > 245.0 and overexposed_pct > 60.0:
             is_hard_rejected = True
-            guidance.append("REDUCE DIRECT GLARE")
+            guidance.append("REDUCE DIRECT GLARE / OVEREXPOSED")
 
-        # Blur check: adaptive auto-recovery via AI Lens De-blur filter
-        passed = True
-        primary_guidance = "OPTIMAL FULL EYE ACQUIRED (AI Lens De-Blurred)"
+        # Reject unilluminated or invalid frames immediately
+        passed = not is_hard_rejected
+        if not passed:
+            primary_guidance = "SCAN REJECTED: " + " | ".join(guidance)
+        else:
+            primary_guidance = "OPTIMAL FULL EYE ACQUIRED (AI Lens De-Blurred)"
 
         # Composite Quality Index in [0, 100]
         quality_index = (
@@ -358,9 +369,17 @@ def classify_ocular_modality(image: np.ndarray) -> str:
       - 'ANTERIOR_WEBCAM_EYE' (Front of eye, eyelids, iris, pupil, lashes)
       - 'POSTERIOR_RETINAL_FUNDUS' (Deep eye interior, orange retina, optic disc, vascular arcade)
       - 'SD_OCT_SCAN' (Cross-sectional retinal tomography)
+      - 'INVALID_EMPTY_FRAME' (Black, unilluminated, lens-covered, or washed out)
     """
     if image is None or image.size == 0:
         return "UNKNOWN"
+
+    mean_val = float(np.mean(image))
+    std_val = float(np.std(image))
+    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
+        return "INVALID_EMPTY_FRAME"
+    if mean_val > 245.0 and std_val < 8.0:
+        return "INVALID_EMPTY_FRAME"
 
     h, w = image.shape[:2]
     # Check color channels

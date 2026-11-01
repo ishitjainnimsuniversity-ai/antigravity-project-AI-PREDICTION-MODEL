@@ -284,7 +284,7 @@ def get_real_clinical_ffa_scan(img_input=None) -> Image.Image:
     '''
     if img_input is not None:
         bgr = _to_bgr_array(img_input)
-        if bgr is not None and bgr.size > 0:
+        if bgr is not None and bgr.size > 0 and np.mean(bgr) >= 20.0 and np.std(bgr) >= 10.0:
             modality = classify_ocular_modality(bgr)
             if modality == "ANTERIOR_WEBCAM_EYE":
                 out = generate_dynamic_anterior_cobalt_blue(bgr)
@@ -327,7 +327,7 @@ def get_real_clinical_oct_bscan(diagnosis: str = "Healthy Retina / Normal Eye",
     '''
     if img_input is not None:
         bgr = _to_bgr_array(img_input)
-        if bgr is not None and bgr.size > 0:
+        if bgr is not None and bgr.size > 0 and np.mean(bgr) >= 20.0 and np.std(bgr) >= 10.0:
             modality = classify_ocular_modality(bgr)
             if modality == "ANTERIOR_WEBCAM_EYE":
                 out = generate_dynamic_anterior_asoct(bgr)
@@ -368,7 +368,7 @@ def generate_real_optical_red_free_exam(img_input) -> Image.Image:
     Adapts illumination and vessel morphology dynamically to prevent dark banding.
     """
     bgr = _to_bgr_array(img_input)
-    if bgr is None or bgr.size == 0 or np.mean(bgr) < 8:
+    if bgr is None or bgr.size == 0 or np.mean(bgr) < 20.0 or np.std(bgr) < 10.0:
         # Load certified reference fundus if input is empty or dark
         asset_p = _get_asset_path("real_clinical_fundus.jpg")
         if asset_p and os.path.exists(asset_p):

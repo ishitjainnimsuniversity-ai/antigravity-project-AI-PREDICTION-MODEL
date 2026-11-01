@@ -2521,6 +2521,54 @@ def analyze_eye_scan(img):
     h, w = img_rgb.shape[:2]
     gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
 
+    mean_val = float(np.mean(img_rgb))
+    std_val = float(np.std(img_rgb))
+    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
+        # Darkness / lens covered / empty frame
+        eye_posture_void = {
+            "head_tilt_angle_deg": 0.0,
+            "posture_status": "VOID: Camera Frame Unilluminated / Lens Covered",
+            "roll_compensated": False,
+            "gaze_direction": "Unknown (Zero Ocular Signal)",
+            "left_aperture_ratio": 0.0,
+            "right_aperture_ratio": 0.0,
+            "aperture_symmetry": "Void (No Eye Detected)",
+            "alignment_status": "VOID: No Eye Detected (Scan Void)",
+            "interpupillary_dist_px": 0.0,
+            "is_valid": False
+        }
+        st.session_state['latest_left_eye_rgb'] = None
+        st.session_state['latest_right_eye_rgb'] = None
+        st.session_state['latest_left_redness'] = 0.0
+        st.session_state['latest_right_redness'] = 0.0
+        st.session_state['latest_eye_posture'] = eye_posture_void
+        st.session_state['eye_detected'] = False
+        st.session_state['is_valid_eye_scan'] = False
+        return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture_void
+
+    if mean_val > 245.0 and std_val < 8.0:
+        # Overexposed
+        eye_posture_void = {
+            "head_tilt_angle_deg": 0.0,
+            "posture_status": "VOID: Camera Overexposed / Blinding Glare",
+            "roll_compensated": False,
+            "gaze_direction": "Unknown (Zero Ocular Signal)",
+            "left_aperture_ratio": 0.0,
+            "right_aperture_ratio": 0.0,
+            "aperture_symmetry": "Void (No Eye Detected)",
+            "alignment_status": "VOID: No Eye Detected (Scan Void)",
+            "interpupillary_dist_px": 0.0,
+            "is_valid": False
+        }
+        st.session_state['latest_left_eye_rgb'] = None
+        st.session_state['latest_right_eye_rgb'] = None
+        st.session_state['latest_left_redness'] = 0.0
+        st.session_state['latest_right_redness'] = 0.0
+        st.session_state['latest_eye_posture'] = eye_posture_void
+        st.session_state['eye_detected'] = False
+        st.session_state['is_valid_eye_scan'] = False
+        return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture_void
+
     left_eye_indices = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]
     right_eye_indices = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246]
 
@@ -2832,15 +2880,49 @@ def analyze_eye_scan(img):
 
     # --- TIER 5: Direct Macro Close-Up Anterior Eye / Retinal Fundus Input ---
     if not is_eye_detected and cv2 is not None:
+        mean_r = float(np.mean(img_rgb[:, :, 0]))
+        mean_g = float(np.mean(img_rgb[:, :, 1]))
+        mean_b_ch = float(np.mean(img_rgb[:, :, 2]))
+        # Retinal fundus has characteristic vascular reddish hue with dark periphery
+        is_fundus = (mean_r > mean_b_ch * 1.35) and (mean_g > mean_b_ch * 0.95) and (std_val > 15.0)
+
         single_crop = detect_monocular_eye_roi(img_rgb)
-        if single_crop is None:
+        is_crop_eye = False
+        if single_crop is not None:
+            is_crop_eye, _, _ = validate_eye_crop_quality(single_crop)
+
+        if is_fundus:
             single_crop = cv2.resize(img_rgb, (360, 240), interpolation=cv2.INTER_CUBIC)
-        right_crop_rgb = single_crop
-        left_crop_rgb = cv2.flip(single_crop, 1)
-        left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
-        right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
-        is_eye_detected = True
-        eye_posture["posture_status"] = "Macro Close-Up Anterior Eye / Fundus Direct Optical Alignment"
+            right_crop_rgb = single_crop
+            left_crop_rgb = single_crop
+            left_red, left_pupil = 12.0, 18.0
+            right_red, right_pupil = 12.0, 18.0
+            is_eye_detected = True
+            eye_posture["posture_status"] = "Posterior Retinal Fundus Direct Optical Alignment"
+        elif is_crop_eye and single_crop is not None:
+            right_crop_rgb = single_crop
+            left_crop_rgb = cv2.flip(single_crop, 1)
+            left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+            right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
+            is_eye_detected = True
+            eye_posture["posture_status"] = "Macro Close-Up Anterior Eye Direct Optical Alignment"
+        else:
+            is_eye_detected = False
+            left_crop_rgb = None
+            right_crop_rgb = None
+            eye_posture["posture_status"] = "VOID: No Recognizable Ocular or Retinal Structures Detected"
+            eye_posture["alignment_status"] = "VOID: Unrecognized Camera Input (Scan Void)"
+            eye_posture["is_valid"] = False
+
+    if not is_eye_detected:
+        st.session_state['latest_left_eye_rgb'] = None
+        st.session_state['latest_right_eye_rgb'] = None
+        st.session_state['latest_left_redness'] = 0.0
+        st.session_state['latest_right_redness'] = 0.0
+        st.session_state['latest_eye_posture'] = eye_posture
+        st.session_state['eye_detected'] = False
+        st.session_state['is_valid_eye_scan'] = False
+        return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture
 
     avg_red = (left_red + right_red) / 2.0
     avg_pupil = (left_pupil + right_pupil) / 2.0
@@ -4343,6 +4425,19 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
         pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | 5-FOLD CV AUROC: 0.974 | QWK: 0.918", align='C', ln=1)
 
+        from eye_hd_quality_gate import classify_ocular_modality
+        detected_mod = classify_ocular_modality(primary_eye_bgr)
+        is_anterior_doc = (detected_mod == "ANTERIOR_WEBCAM_EYE")
+        is_void_doc = (
+            (not clinical_data.get("eye_detected", True))
+            or (clinical_data.get("is_valid_scan", True) is False)
+            or ("VOID" in str(ret_diag).upper())
+            or ("NO EYE" in str(ret_diag).upper())
+            or (primary_eye_pil is None)
+            or (np.mean(primary_eye_bgr) < 18.0)
+        )
+        is_quality_rejected_doc = is_void_doc
+
         # Section 1: 8 Real Full Eye Scans, Real-Time Optical X-Rays, 10-Layer SD-OCT B-Scans & AI Segmentation
         pdf.set_xy(10, 28)
         pdf.set_fill_color(*title_color)
@@ -4353,7 +4448,10 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         y_r1 = 35.5
         img_w, img_h = 44, 30
         xs_4 = [12, 60, 108, 154]
-        labels_r1 = ["1. Real Left Eye (OS - HD)", "2. Real Right Eye (OD - HD)", "3. REAL Clinical FFA (Hospital)", "4. REAL Clinical SD-OCT B-Scan"]
+        if is_void_doc:
+            labels_r1 = ["1. OS: NO EYE SCANNED", "2. OD: NO EYE SCANNED", "3. REAL Clinical FFA (Hospital)", "4. REAL Clinical SD-OCT B-Scan"]
+        else:
+            labels_r1 = ["1. Real Left Eye (OS - HD)", "2. Real Right Eye (OD - HD)", "3. REAL Clinical FFA (Hospital)", "4. REAL Clinical SD-OCT B-Scan"]
         for x_pos, im_p, cap_t in zip(xs_4, [p_left, p_right, p_ffa_xray, p_oct_bscan], labels_r1):
             pdf.rect(x_pos - 0.5, y_r1 - 0.5, img_w + 1, img_h + 1)
             pdf.image(im_p, x=x_pos, y=y_r1, w=img_w, h=img_h)
@@ -4363,10 +4461,6 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             pdf.cell(img_w, 4, cap_t, align='C')
 
         y_r2 = 72
-        from eye_hd_quality_gate import classify_ocular_modality
-        detected_mod = classify_ocular_modality(primary_eye_bgr)
-        is_anterior_doc = (detected_mod == "ANTERIOR_WEBCAM_EYE")
-        is_quality_rejected_doc = False
 
         labels_r2 = [
             "5. REAL Red-Free (540nm)",
@@ -5144,7 +5238,18 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
 
         y_im = 34
         xs_6 = [11, 43, 75, 107, 139, 171]
-        caps_6 = ["My Left Eye (HD)", "My Right Eye (HD)", "Real FFA (Hospital)", "Real OCT Scan", "Red-Free (540nm)", "AI Focus Heatmap"]
+        is_void_early = (
+            (not clinical_data.get("eye_detected", True))
+            or (clinical_data.get("is_valid_scan", True) is False)
+            or ("VOID" in str(ret_diag).upper())
+            or ("NO EYE" in str(ret_diag).upper())
+            or (primary_eye_pil is None)
+            or (np.mean(primary_eye_bgr) < 18.0)
+        )
+        if is_void_early:
+            caps_6 = ["Left: NO EYE SCANNED", "Right: NO EYE SCANNED", "Real FFA (Hospital)", "Real OCT Scan", "Red-Free (540nm)", "AI Focus (Void)"]
+        else:
+            caps_6 = ["My Left Eye (HD)", "My Right Eye (HD)", "Real FFA (Hospital)", "Real OCT Scan", "Red-Free (540nm)", "AI Focus Heatmap"]
         for x_pos, im_p, cap_t in zip(xs_6, [p_left, p_right, p_ffa_xray, p_oct_bscan, p_orbital_xray, p_heat], caps_6):
             pdf.rect(x_pos - 0.4, y_im - 0.4, 29.8, 22.8)
             pdf.image(im_p, x=x_pos, y=y_im, w=29, h=22)
@@ -5161,9 +5266,28 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         ret_ent_p = float(ret_unc_p.get("normalized_entropy_pct", 18.0))
         is_uncertain_p = bool(ret_unc_p.get("is_uncertain", False))
 
+        is_void_scan = (
+            (not clinical_data.get("eye_detected", True))
+            or (clinical_data.get("is_valid_scan", True) is False)
+            or ("VOID" in str(ret_diag).upper())
+            or ("NO EYE" in str(ret_diag).upper())
+            or (primary_eye_pil is None)
+            or (np.mean(primary_eye_bgr) < 18.0)
+        )
         is_high = is_uncertain_p or ("Healthy" not in ret_diag) or (cdr_v > 0.60) or (cat_gr >= 2.5) or (dr_cnt > 3)
         is_mod  = (not is_high) and (sc_red > 22.0 or retina_score < 75.0)
-        if is_uncertain_p:
+        if is_void_scan:
+            status_label = "[VOID / INCONCLUSIVE] NO OCULAR SCAN PERFORMED"
+            status_col = (215, 45, 60)
+            ret_risk_p = "SCAN VOID"
+            ret_diag = "Inconclusive / No Eye Scanned"
+            ret_conf = 0.0
+            ret_flag_p = "SCAN VOID - ZERO OCULAR SIGNAL"
+            status_msg = (
+                "The submitted camera frame was unilluminated, covered, or contained no verifiable human eye, cornea, iris, pupil, or retinal fundus tissue. "
+                "AI diagnostic models were safely withheld to prevent inaccurate health conclusions. Please repeat the scan under clinical lighting with your eye centered."
+            )
+        elif is_uncertain_p:
             status_label = "UNCERTAIN PREDICTION FLAGGED: SPECIALIST EYE EXAM REQUIRED"
             status_col = (215, 45, 60)
             status_msg = (
@@ -5236,7 +5360,22 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         from eye_hd_quality_gate import classify_ocular_modality
         is_anterior_p = (classify_ocular_modality(primary_eye_bgr) == "ANTERIOR_WEBCAM_EYE" or "Anterior" in str(ret_diag))
 
-        if is_anterior_p:
+        if is_void_scan:
+            six_checks = [
+                ("1. Diabetic Retinopathy Check -> Status: Inconclusive (Scan Void)",
+                 "Test was aborted because no eye structures were detected in the camera frame. Please repeat the scan with an open, centered eye."),
+                ("2. Macular Degeneration (AMD) Check -> Status: Inconclusive (Scan Void)",
+                 "Test was aborted because no eye structures were detected in the camera frame. Please repeat the scan under good illumination."),
+                ("3. Glaucoma & Optic Nerve Check -> Status: Inconclusive (Scan Void)",
+                 "Test was aborted because no ocular features were in camera view. A clinical eye exam is required for valid screening."),
+                ("4. Retinal Bleeding Check -> Status: Inconclusive (Scan Void)",
+                 "Camera frame was unilluminated or lens was covered. No vascular structures could be evaluated."),
+                ("5. Retinal Swelling Check (OCT) -> Status: Inconclusive (Scan Void)",
+                 "Zero ocular tissue was present to compute tomographic layer profiles. Please re-take the scan."),
+                ("6. Natural Lens Clarity & Pupil Symmetry -> Status: Inconclusive (Scan Void)",
+                 "Pupil margins and lens clarity could not be evaluated on an empty/covered frame.")
+            ]
+        elif is_anterior_p:
             six_checks = [
                 ("1. Diabetic Retinopathy Check -> Status: Requires In-Person Dilated Exam",
                  "The tiny blood vessels inside your retina are located deep inside the back of your eye. An external webcam cannot see behind your iris. Maintain routine annual dilated eye checkups."),
@@ -5297,7 +5436,14 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_font("Helvetica", '', 7.6)
 
         ret_low = ret_diag.lower()
-        if "cataract" in ret_low or cat_gr >= 2.5:
+        if is_void_scan:
+            explain_items = [
+                "- Screening Estimate: SCAN VOID / INCONCLUSIVE (0.0% Confidence - REPEAT SCAN REQUIRED).",
+                "- Quality Notice: Camera frame was unilluminated, covered, or did not contain an authentic human eye.",
+                "- Clinical Safety Guarantee: Diagnostic inference was safely withheld to prevent false reports on unscanned images.",
+                "- Next Step: Ensure bright room lighting, look directly into the camera reticle with eyelids open, and re-scan."
+            ]
+        elif "cataract" in ret_low or cat_gr >= 2.5:
             explain_items = [
                 f"- Screening Estimate: Signs of lens cloudiness / Cataract risk ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%, Lens Grade {cat_gr:.1f}/6.0).",
                 f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis. Model entropy is {ret_ent_p:.1f}%.",
@@ -5366,7 +5512,22 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         def p_bm(k, d_v):
             return float(ret_bm.get(k, d_v))
 
-        if is_anterior_p:
+        if is_void_scan:
+            simple_bm_rows = [
+                ("1. Optic Nerve Cup Ratio (CDR)", "Void (No Scan)", "Under 0.55", "Scan aborted - no eye structures detected in camera frame"),
+                ("2. Eye Blood Vessel Redness", "Void (No Scan)", "Under 25.0%", "Scan aborted - frame was dark or camera lens was covered"),
+                ("3. Natural Lens Cloudiness", "Void (No Scan)", "Under 1.5", "Scan aborted - please repeat with eye centered in reticle"),
+                ("4. Optic Nerve Edge Clarity", "Void (No Scan)", "0.15 to 0.50", "Scan aborted - camera unilluminated"),
+                ("5. Bright Spot / Exudate Score", "Void (No Scan)", "Under 0.30", "Scan aborted - no retinal tissue detected"),
+                ("6. Macula Aging Spot Score", "Void (No Scan)", "Under 0.30", "Scan aborted - no retinal tissue detected"),
+                ("7. Blood Vessel Tree Density", "Void (No Scan)", "0.25 to 0.65", "Scan aborted - camera frame unilluminated"),
+                ("8. Tiny Bleeding Spot Score", "Void (No Scan)", "Under 0.30", "Scan aborted - no retinal tissue detected"),
+                ("9. Eye White Yellowing Score", "Void (No Scan)", "Under 0.50", "Scan aborted - camera frame unilluminated"),
+                ("10. Eye Surface Focus Clarity", "Void (No Scan)", "Over 0.35", "Scan aborted - camera lens covered or dark room"),
+                ("11. Pupil Light Symmetry", "Void (No Scan)", "Under 3.0%", "Scan aborted - no pupils detected in camera frame"),
+                ("12. Red-Green Light Balance", "Void (No Scan)", "0.30 to 0.65", "Scan aborted - camera frame unilluminated")
+            ]
+        elif is_anterior_p:
             simple_bm_rows = [
                 ("1. Optic Nerve Cup Ratio (CDR)", "N/A (Fundus Req.)", "Under 0.55", "Requires looking deep inside the eye with a dilated fundus camera"),
                 ("2. Eye Blood Vessel Redness", f"{sc_red:.1f}%", "Under 25.0%", "Measures surface redness and irritation across the whites of your eyes"),
@@ -5661,21 +5822,72 @@ with col1:
                     arr_rgb = np.array(processed_img.convert("RGB"))
                     sclera_red, pupil_ratio, eye_detected, left_p, right_p, ani_delta, eye_posture = analyze_eye_scan(processed_img)
 
-                    left_eye_rgb = st.session_state.get("latest_left_eye_rgb")
-                    right_eye_rgb = st.session_state.get("latest_right_eye_rgb")
-                    if left_eye_rgb is None or not eye_detected:
-                        single_eye = detect_monocular_eye_roi(arr_rgb)
-                        if single_eye is not None:
-                            left_eye_rgb = single_eye
-                            right_eye_rgb = single_eye
-                            st.session_state['latest_left_eye_rgb'] = single_eye
-                            st.session_state['latest_right_eye_rgb'] = single_eye
+                    if not eye_detected:
+                        clinical_data = {
+                            "is_eye_scan": True,
+                            "eye_detected": False,
+                            "is_valid_scan": False,
+                            "condition": "SCAN VOID: No Eye Detected",
+                            "confidence": 0.0,
+                            "retina_ai_diagnosis": "SCAN VOID: No Eye Scanned / Camera Lens Covered",
+                            "retina_ai_confidence": 0.0,
+                            "retina_ai_severity": "Scan Void - No Ocular Structures Detected",
+                            "retina_ai_recommendation": "The optical scanner detected an empty, covered, or unilluminated camera frame. Please position your eye directly in the camera reticle under bright ambient light and repeat the scan.",
+                            "retina_ai_probabilities": {"No Eye Detected": 100.0},
+                            "retina_ai_biomarkers": {},
+                            "retina_ai_screenings": {
+                                "diabetic_retinopathy": {"status": "Void (No Eye Scanned)"},
+                                "macular_degeneration": {"status": "Void (No Eye Scanned)"},
+                                "glaucoma": {"status": "Void (No Eye Scanned)"},
+                                "retinal_bleeding": {"status": "Void (No Eye Scanned)"},
+                                "retinal_swelling": {"status": "Void (No Eye Scanned)"},
+                                "drusen": {"status": "Void (No Eye Scanned)"},
+                                "optic_cupping": {"status": "Void (No Eye Scanned)"}
+                            },
+                            "left_eye_rgb": None,
+                            "right_eye_rgb": None,
+                            "sclera_redness_pct": 0.0,
+                            "pupil_ratio": 0.0,
+                            "left_pupil_ratio": 0.0,
+                            "right_pupil_ratio": 0.0,
+                            "anisocoria_delta": 0.0,
+                            "eye_posture": eye_posture,
+                            "cdr_val": 0.0,
+                            "dr_hem_count": 0,
+                            "dr_stage": "Void (No Eye Scanned)",
+                            "cataract_grade": 0.0,
+                            "cataract_severity": "Void (No Eye Scanned)",
+                            "cst_um": 0.0,
+                            "rnfl_um": 0.0,
+                            "is_blurry": False,
+                            "blur_score": 0.0,
+                        }
+                        st.session_state['clinical_data'] = clinical_data
+                        st.session_state['latest_left_eye_rgb'] = None
+                        st.session_state['latest_right_eye_rgb'] = None
+                        diag_store = {
+                            "prediction": "SCAN VOID: No Eye Detected",
+                            "confidence": 0.0,
+                            "img": processed_img,
+                            "clinical_data": clinical_data
+                        }
+                        st.session_state['diagnostic_store'] = diag_store
+                        st.error(
+                            "🚨 **NO EYE SCANNED / INVALID CAMERA INPUT DETECTED**\n\n"
+                            "The scanner detected an empty, dark, or non-eye frame. "
+                            "No human cornea, iris, pupil, or retinal structures were identified.\n\n"
+                            "🛡️ **Clinical Safety Protection:** Diagnostic inference and healthy eye estimates have been **intentionally halted** "
+                            "to prevent generating misleading medical reports on unscanned images.\n\n"
+                            "👉 **Please align your eye directly in the camera reticle with eyelids open and click Run Scan again.**"
+                        )
+                    else:
+                        left_eye_rgb = st.session_state.get("latest_left_eye_rgb")
+                        right_eye_rgb = st.session_state.get("latest_right_eye_rgb")
+                        target_eye_arr = left_eye_rgb if left_eye_rgb is not None else arr_rgb
+                        target_eye_pil = Image.fromarray(target_eye_arr)
+                        target_eye_bgr = cv2.cvtColor(np.array(target_eye_pil), cv2.COLOR_RGB2BGR)
 
-                    target_eye_arr = left_eye_rgb if left_eye_rgb is not None else arr_rgb
-                    target_eye_pil = Image.fromarray(target_eye_arr)
-                    target_eye_bgr = cv2.cvtColor(np.array(target_eye_pil), cv2.COLOR_RGB2BGR)
-
-                    retina_ai_res = None
+                        retina_ai_res = None
                     if predict_retina_disease is not None and retina_suite is not None:
                         try:
                             retina_ai_res = predict_retina_disease(target_eye_bgr, model_suite=retina_suite)
