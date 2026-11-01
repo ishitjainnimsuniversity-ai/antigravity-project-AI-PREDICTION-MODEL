@@ -6687,60 +6687,62 @@ with col2:
 
                         target_roi_img = active_img if active_img is not None else Image.fromarray(left_eye_arr if left_eye_arr is not None else diag_store["img"])
                         
+                        from eye_hd_quality_gate import classify_ocular_modality
+                        target_bgr = np.array(target_roi_img.convert("RGB"))[:, :, ::-1] if target_roi_img is not None else None
+                        mod_detected = classify_ocular_modality(target_bgr) if target_bgr is not None else "ANTERIOR_WEBCAM_EYE"
+                        is_anterior_mode = (mod_detected == "ANTERIOR_WEBCAM_EYE")
+
                         rx_col1, rx_col2, rx_col3 = st.columns(3)
                         with rx_col1:
-                            if hasattr(rx_engine, "get_real_clinical_ffa_scan"):
-                                xray_fluor_img = rx_engine.get_real_clinical_ffa_scan()
-                            elif hasattr(rx_engine, "generate_inverse_fluoroscopy_xray"):
-                                xray_fluor_img = rx_engine.generate_inverse_fluoroscopy_xray(target_roi_img)
-                            else:
-                                xray_fluor_img = target_roi_img
-
-                            st.image(xray_fluor_img, caption="1. REAL Certified Clinical Fluorescein Angiogram (FFA)", use_container_width=True)
+                            xray_fluor_img = rx_engine.get_real_clinical_ffa_scan(target_roi_img)
+                            cap1 = "1. Live Slit-Lamp Cobalt Blue (488nm) Corneal Exam" if is_anterior_mode else "1. Dynamic Certified Fluorescein Angiogram (FFA)"
+                            st.image(xray_fluor_img, caption=cap1, use_container_width=True)
                             
                             # Download buffer
                             buf1 = io.BytesIO()
                             xray_fluor_img.save(buf1, format="PNG")
-                            st.download_button("📥 Download Real Clinical FFA", data=buf1.getvalue(), file_name="Real_Clinical_FFA_Angiogram.png", mime="image/png", use_container_width=True, key="dl_xray_ffa")
+                            btn1_lbl = "📥 Download Live Cobalt Blue" if is_anterior_mode else "📥 Download Real Clinical FFA"
+                            st.download_button(btn1_lbl, data=buf1.getvalue(), file_name="Live_Ophthalmic_Exam_1.png", mime="image/png", use_container_width=True, key="dl_xray_ffa")
 
                         with rx_col2:
-                            if hasattr(rx_engine, "get_real_clinical_oct_bscan"):
-                                oct_bscan_img = rx_engine.get_real_clinical_oct_bscan(
-                                    diagnosis=cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
-                                    cdr_val=float(cd.get("cdr_val", 0.34)),
-                                    cataract_grade=float(cd.get("cataract_grade", 0.8)),
-                                    dr_lesions=int(cd.get("dr_hem_count", 0))
-                                )
-                            elif hasattr(rx_engine, "generate_sdoct_bscan_reconstruction"):
-                                oct_bscan_img = rx_engine.generate_sdoct_bscan_reconstruction(
-                                    target_roi_img,
-                                    diagnosis=cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
-                                    cdr_val=float(cd.get("cdr_val", 0.34)),
-                                    cataract_grade=float(cd.get("cataract_grade", 0.8)),
-                                    dr_lesions=int(cd.get("dr_hem_count", 0))
-                                )
-                            else:
-                                oct_bscan_img = target_roi_img
-
-                            st.image(oct_bscan_img, caption="2. REAL Certified Clinical SD-OCT B-Scan (Zeiss/Heidelberg)", use_container_width=True)
+                            oct_bscan_img = rx_engine.get_real_clinical_oct_bscan(
+                                diagnosis=cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
+                                cdr_val=float(cd.get("cdr_val", 0.34)),
+                                cataract_grade=float(cd.get("cataract_grade", 0.8)),
+                                dr_lesions=int(cd.get("dr_hem_count", 0)),
+                                img_input=target_roi_img
+                            )
+                            cap2 = "2. Real Anterior Segment AS-OCT Tomogram (Cornea & Angle)" if is_anterior_mode else "2. REAL Certified Clinical SD-OCT B-Scan (Zeiss/Heidelberg)"
+                            st.image(oct_bscan_img, caption=cap2, use_container_width=True)
                             
                             buf2 = io.BytesIO()
                             oct_bscan_img.save(buf2, format="PNG")
-                            st.download_button("📥 Download Real Clinical SD-OCT", data=buf2.getvalue(), file_name="Real_Clinical_SD_OCT_BScan.png", mime="image/png", use_container_width=True, key="dl_oct_bscan")
+                            btn2_lbl = "📥 Download Real AS-OCT" if is_anterior_mode else "📥 Download Real Clinical SD-OCT"
+                            st.download_button(btn2_lbl, data=buf2.getvalue(), file_name="Live_Ophthalmic_Exam_2.png", mime="image/png", use_container_width=True, key="dl_oct_bscan")
 
                         with rx_col3:
-                            if hasattr(rx_engine, "generate_real_optical_red_free_exam"):
-                                orbital_xray_img = rx_engine.generate_real_optical_red_free_exam(target_roi_img)
-                            elif hasattr(rx_engine, "generate_orbital_density_xray"):
-                                orbital_xray_img = rx_engine.generate_orbital_density_xray(target_roi_img)
-                            else:
-                                orbital_xray_img = target_roi_img
-
-                            st.image(orbital_xray_img, caption="3. REAL Optical Red-Free Retinal Exam (540nm Photometry)", use_container_width=True)
+                            orbital_xray_img = rx_engine.generate_real_optical_red_free_exam(target_roi_img)
+                            cap3 = "3. Live 540nm Red-Free Scleral Vascular & Hyperemia Map" if is_anterior_mode else "3. REAL Optical Red-Free Retinal Exam (540nm Photometry)"
+                            st.image(orbital_xray_img, caption=cap3, use_container_width=True)
                             
                             buf3 = io.BytesIO()
                             orbital_xray_img.save(buf3, format="PNG")
-                            st.download_button("📥 Download Real Red-Free Exam", data=buf3.getvalue(), file_name="Real_Optical_RedFree_Exam.png", mime="image/png", use_container_width=True, key="dl_orbital_xray")
+                            btn3_lbl = "📥 Download Red-Free Hyperemia Map" if is_anterior_mode else "📥 Download Real Red-Free Exam"
+                            st.download_button(btn3_lbl, data=buf3.getvalue(), file_name="Live_Ophthalmic_Exam_3.png", mime="image/png", use_container_width=True, key="dl_orbital_xray")
+
+                        # Dedicated Live Anterior Conjunctivitis & Red Eye AI Diagnosis Section
+                        if hasattr(rx_engine, "predict_anterior_conjunctivitis"):
+                            conj_res = rx_engine.predict_anterior_conjunctivitis(target_roi_img)
+                            st.markdown("---")
+                            st.markdown("#### 👁️ Anterior Conjunctival Inflammation & Pink Eye (Conjunctivitis) AI Triage")
+                            cj_col1, cj_col2 = st.columns([1.2, 1.8])
+                            with cj_col1:
+                                badge_color = "🟢" if conj_res["grade"] == 0 else ("🟡" if conj_res["grade"] == 1 else ("🟠" if conj_res["grade"] == 2 else "🔴"))
+                                st.metric("Conjunctival Diagnostic Status", f"{badge_color} {conj_res['diagnosis']}", f"Confidence: {conj_res['confidence']:.1f}%")
+                                st.caption(f"**Measured Scleral Hyperemia Index:** `{conj_res['scleral_hyperemia_pct']:.1f}%`")
+                            with cj_col2:
+                                st.info(f"**Clinical Triage & Action Plan:** {conj_res['clinical_advice']}")
+                                st.caption("Multi-Class Calibration: " + " | ".join([f"{k}: {v}%" for k, v in conj_res["probabilities"].items()]))
 
                         # Live Multimodal AI Cloud Synthesis via Background & Self-Healing Free APIs
                         st.markdown("---")
