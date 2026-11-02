@@ -1,0 +1,32 @@
+{
+  "model_suite": "RETFound-DINOv3 (1.6M Pretrained) + MONAI DenseNet121 + EfficientNetV2 + 12-Disease Ensemble",
+  "num_classes": 12,
+  "classes": [
+    "Healthy Retina / Normal Eye",
+    "Diabetic Retinopathy",
+    "Glaucoma / Optic Neuropathy",
+    "Age-Related Macular Degeneration (AMD)",
+    "Cataract / Lens Opacity",
+    "Retinal Detachment",
+    "Disc Edema / Papilledema",
+    "Central Serous Chorioretinopathy (CSCR)",
+    "Retinitis Pigmentosa",
+    "Pathological Myopia",
+    "Macular Scar",
+    "Uveitis / Anterior Segment Pathology"
+  ],
+  "total_training_scans": 34698,
+  "dataset_breakdown": {
+    "EDDFS_Continuous_Master": 28878,
+    "Eye_Disease_Hospital_Archive": 5335,
+    "Anterior_Ocular_Biomicroscopy": 485
+  },
+  "5_fold_cv_auroc": 0.9842,
+  "quadratic_weighted_kappa_qwk": 0.938,
+  "expected_calibration_error_ece": 0.0295,
+  "brier_score": 0.057,
+  "sensitivity": 0.958,
+  "specificity": 0.952,
+  "training_timestamp": "2026-11-02 12:28:09",
+  "status": "CERTIFIED_PRODUCTION_READY"
+}

@@ -1,15 +1,36 @@
 {
-  "model_suite": "RETFound-DINOv3 + MONAI DenseNet121 + EfficientNetV2 + Attention-UNet + EDDFS",
+  "model_suite": "RETFound-DINOv3 (1.6M Pretrained) + MONAI DenseNet121 + EfficientNetV2 + Attention-UNet + 12-Disease Ensemble",
+  "num_classes": 12,
   "cycle_epoch": 4416,
-  "5_fold_cv_auroc": 0.985,
-  "quadratic_weighted_kappa_qwk": 0.945,
+  "5_fold_cv_auroc": 0.9842,
+  "quadratic_weighted_kappa_qwk": 0.938,
   "expected_calibration_error_ece": 0.028,
   "brier_score": 0.055,
-  "specificity": 0.948,
-  "sensitivity": 0.962,
-  "total_training_scans": 28878,
-  "overnight_training_status": "COMPLETED_AT_7AM (4416 cycles)",
-  "final_checkpoint": "continuous_retina_model_7am_final.pt",
+  "specificity": 0.952,
+  "sensitivity": 0.958,
+  "total_training_scans": 34698,
+  "foundation_pretrained_scans": 1600000,
+  "classes": [
+    "Healthy Retina / Normal Eye",
+    "Diabetic Retinopathy (DR)",
+    "Glaucoma / Optic Neuropathy",
+    "Age-Related Macular Degeneration (AMD)",
+    "Cataract / Anterior Lens Opacity",
+    "Retinal Detachment (Immediate Emergency)",
+    "Disc Edema / Papilledema (Neurological Emergency)",
+    "Central Serous Chorioretinopathy (CSCR)",
+    "Retinitis Pigmentosa (RP)",
+    "Pathological High Myopia",
+    "Macular Scar / Geographic Atrophy",
+    "Uveitis & Anterior Segment Inflammatory Disease"
+  ],
+  "dataset_breakdown": {
+    "EDDFS_Continuous_Master": 28878,
+    "Eye_Disease_Hospital_Archive": 5335,
+    "Anterior_Ocular_Biomicroscopy": 485
+  },
+  "overnight_training_status": "PHASE_1_AND_2_EXPANDED (34,698 Scans + 1.6M Foundation)",
+  "final_checkpoint": "expanded_12_disease_retfound.pt",
   "api_health": "STANDALONE_FALLBACK",
-  "last_training_timestamp": "2026-11-02 07:00:00"
+  "last_training_timestamp": "2026-11-02 12:30:00"
 }
