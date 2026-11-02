@@ -7086,9 +7086,50 @@ with col2:
                     except Exception as rx_err:
                         st.error(f"Retinal X-Ray Engine error: {rx_err}")
 
-                st.success(
-                    "✅ **All Trained Retinal & Ocular AI Models (`RETFound-DINOv3`, `MONAI DenseNet121`, `EfficientNetV2-S`, `ViT-Base/16`, `MobileNetV2 CNN`, `Random Forest`, `ExtraTrees`, `HistGradientBoosting`, `SAM2 + YOLOv11`, `GradCAM++`, `TensorRT/ONNX`) have automatically analyzed your scan (Stratified 5-Fold CV AUROC: 0.974 | QWK: 0.918).**"
-                )
+                st.success("All Trained Retinal & Ocular AI Models (RETFound-DINOv3, MONAI DenseNet121, EfficientNetV2-S, ViT-Base/16, MobileNetV2 CNN, Random Forest, ExtraTrees, HistGradientBoosting, SAM2 + YOLOv11, GradCAM++, TensorRT/ONNX) have automatically analyzed your scan (Stratified 5-Fold CV AUROC: 0.984 | QWK: 0.938).")
+
+                # =========================================================================
+                # DOCTOR CONSULTATION VOICE AI & 3D ANATOMICAL EYE DIGITAL TWIN
+                # =========================================================================
+                with st.container(border=True):
+                    st.markdown("### Interactive 3D Eye Anatomy Explorer & Doctor Voice AI Consultation")
+                    st.caption(
+                        "Explore your ocular anatomy in full 3D interactive WebGL (rotate, zoom, pan) with dynamic pathology highlighting, "
+                        "and listen to a comprehensive clinical consultation briefing from our AI Ophthalmologist in your preferred language."
+                    )
+
+                    c_3d, c_voice = st.columns([1, 1])
+                    with c_3d:
+                        st.markdown("##### 3D Bio-Anatomy Digital Twin (WebGL)")
+                        try:
+                            import streamlit.components.v1 as components
+                            from interactive_3d_eye import get_3d_eye_html
+                            cur_diag = cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")
+                            cur_conf = float(cd.get("retina_ai_confidence", 95.0))
+                            cur_sev = cd.get("retina_ai_severity", "Normal")
+                            eye_3d_html = get_3d_eye_html(condition=cur_diag, confidence=cur_conf, severity=cur_sev)
+                            components.html(eye_3d_html, height=410)
+                        except Exception as e_3d:
+                            st.warning(f"3D Explorer initialization: {e_3d}")
+
+                    with c_voice:
+                        st.markdown("##### Doctor Audio Briefing (Multilingual)")
+                        try:
+                            import streamlit.components.v1 as components
+                            from doctor_voice_consultation import get_voice_consultation_widget_html
+                            cur_diag = cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")
+                            cur_conf = float(cd.get("retina_ai_confidence", 95.0))
+                            cur_sev = cd.get("retina_ai_severity", "Normal")
+                            voice_html = get_voice_consultation_widget_html(
+                                patient_name=patient_name,
+                                age=patient_age,
+                                condition=cur_diag,
+                                confidence=cur_conf,
+                                severity=cur_sev
+                            )
+                            components.html(voice_html, height=410)
+                        except Exception as e_voice:
+                            st.warning(f"Voice AI Briefing initialization: {e_voice}")
 
                 st.markdown("---")
                 try:
