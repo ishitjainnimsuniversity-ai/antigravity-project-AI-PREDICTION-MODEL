@@ -10,7 +10,10 @@ import os
 import io
 import base64
 import hashlib
-from gtts import gTTS
+try:
+    from gtts import gTTS
+except ImportError:
+    gTTS = None
 
 # In-memory audio cache to prevent redundant synthesis
 _AUDIO_CACHE = {}
@@ -68,6 +71,9 @@ def generate_voice_audio_bytes(text, language="en"):
     if cache_key in _AUDIO_CACHE:
         return _AUDIO_CACHE[cache_key]
     
+    if gTTS is None:
+        return None
+
     try:
         tts = gTTS(text=text, lang=language, slow=False)
         buf = io.BytesIO()

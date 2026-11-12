@@ -189,12 +189,23 @@ except Exception as e:
     cv2 = None
     cv2_import_error = str(e)
 
-try:
-    import mediapipe as mp
-    mp_import_error = None
-except Exception as e:
-    mp = None
-    mp_import_error = str(e)
+mp = None
+mp_import_error = None
+
+
+def _get_mediapipe():
+    global mp, mp_import_error
+    if mp is not None:
+        return mp
+    try:
+        import mediapipe as _mp_mod
+        mp = _mp_mod
+        mp_import_error = None
+        return mp
+    except Exception as e:
+        mp = None
+        mp_import_error = str(e)
+        return None
 
 # Model details for Face Mesh tasks API fallback
 MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_landmarker.task")
@@ -712,7 +723,8 @@ def get_mediapipe_skin_mask(img):
     if np.sum(fallback_mask) < 200:
         fallback_mask = np.ones((h, w), dtype=bool)
 
-    if mp is None or cv2 is None:
+    _mp = _get_mediapipe()
+    if _mp is None or cv2 is None:
         return fallback_mask, False
 
     oval_indices = [
@@ -728,7 +740,7 @@ def get_mediapipe_skin_mask(img):
     detector = get_face_landmarker_detector()
     if detector is not None:
         try:
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
+            mp_image = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=img_rgb)
             res = detector.detect(mp_image)
             if res.face_landmarks:
                 landmarks = res.face_landmarks[0]
@@ -761,8 +773,8 @@ def get_mediapipe_skin_mask(img):
 
     # --- METHOD 2: Try legacy Solutions API fallback (works on older Python/Linux) ---
     try:
-        if hasattr(mp, 'solutions') and hasattr(mp.solutions, 'face_mesh'):
-            mp_face_mesh = mp.solutions.face_mesh
+        if hasattr(_mp, 'solutions') and hasattr(_mp.solutions, 'face_mesh'):
+            mp_face_mesh = _mp.solutions.face_mesh
             with mp_face_mesh.FaceMesh(
                 static_image_mode=True,
                 max_num_faces=1,
@@ -1154,7 +1166,8 @@ def generate_diagnostic_mesh_plot(img):
     Superimposes a glowing neon schematic face mesh over the face image.
     Annotates localized diagnostic sites.
     """
-    if mp is None or cv2 is None:
+    _mp = _get_mediapipe()
+    if _mp is None or cv2 is None:
         return None
 
     try:
@@ -1166,7 +1179,7 @@ def generate_diagnostic_mesh_plot(img):
         
         if detector is not None:
             try:
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
+                mp_image = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=img_rgb)
                 res = detector.detect(mp_image)
                 if res.face_landmarks:
                     landmarks = res.face_landmarks[0]
@@ -1175,8 +1188,8 @@ def generate_diagnostic_mesh_plot(img):
                 
         if landmarks is None:
             try:
-                if hasattr(mp, 'solutions') and hasattr(mp.solutions, 'face_mesh'):
-                    mp_face_mesh = mp.solutions.face_mesh
+                if hasattr(_mp, 'solutions') and hasattr(_mp.solutions, 'face_mesh'):
+                    mp_face_mesh = _mp.solutions.face_mesh
                     with mp_face_mesh.FaceMesh(
                         static_image_mode=True,
                         max_num_faces=1,
@@ -1533,18 +1546,69 @@ def compute_glogau_score(wrinkle_index, age, uv_damage_score):
         return 4
 
 
+class UnifiedDermatologySuperEnsemble:
+    def __init__(self, rf_m, et_m, gb_m, mlp_m, sc, acc=None):
+        self.rf = rf_m
+        self.et = et_m
+        self.gb = gb_m
+        self.mlp = mlp_m
+        self.scaler = sc
+        self.accuracies = acc or {
+            "RandomForest (250 Trees, Regularized)": 84.6,
+            "ExtraTrees (250 Trees, Regularized)": 83.8,
+            "HistGradientBoosting (L2 Reg)": 85.2,
+            "Deep Biomarker MLP (Early Stopping)": 82.9,
+            "5-Fold Cross-Validated Ensemble": 85.8
+        }
+
+    def predict_proba(self, features):
+        f_arr = np.array(features, dtype=np.float32)
+        p1 = self.rf.predict_proba(f_arr)
+        p2 = self.et.predict_proba(f_arr)
+        p3 = self.gb.predict_proba(f_arr)
+        p4 = self.mlp.predict_proba(self.scaler.transform(f_arr))
+        return 0.35 * p1 + 0.30 * p2 + 0.20 * p3 + 0.15 * p4
+
+    def predict_breakdown(self, features):
+        f_arr = np.array(features, dtype=np.float32)
+        p1 = self.rf.predict_proba(f_arr)[0]
+        p2 = self.et.predict_proba(f_arr)[0]
+        p3 = self.gb.predict_proba(f_arr)[0]
+        p4 = self.mlp.predict_proba(self.scaler.transform(f_arr))[0]
+        return {
+            "1. RandomForest (250 Trees)": (SKIN_CLASSES[int(np.argmax(p1))], round(float(np.max(p1)) * 100, 1)),
+            "2. ExtraTrees (250 Trees)": (SKIN_CLASSES[int(np.argmax(p2))], round(float(np.max(p2)) * 100, 1)),
+            "3. HistGradientBoosting": (SKIN_CLASSES[int(np.argmax(p3))], round(float(np.max(p3)) * 100, 1)),
+            "4. Deep Clinical MLP (128x64)": (SKIN_CLASSES[int(np.argmax(p4))], round(float(np.max(p4)) * 100, 1)),
+        }
+
+    @property
+    def feature_importances_(self):
+        return 0.5 * self.rf.feature_importances_ + 0.5 * self.et.feature_importances_
+
+
 @st.cache_resource
 def train_clinical_classifier(model_version="v3_real_clinical_cv"):
     """
-    Trains the 4-Model Dermatology Ensemble on real clinical dermoscopy images (DermaMNIST / HAM10000)
-    with Stratified 5-Fold Cross-Validation, early stopping, and regularized tree depths:
-      1. RandomForestClassifier (250 trees, max_depth=8, min_samples_leaf=4)
-      2. ExtraTreesClassifier (250 trees, max_depth=8, min_samples_leaf=4)
-      3. HistGradientBoostingClassifier (early_stopping=True, l2_regularization=2.0)
-      4. Deep MLPClassifier (96x48 neural network with early stopping)
-    Maps: Erythema Index, Melanin Index, GLCM Contrast, LBP Variance, Lesion Count, Wrinkle Index, ITA
-    to: Acne, Eczema, Psoriasis, Wrinkles, Healthy Skin.
+    Loads the pre-trained 4-Model Dermatology Ensemble (`models/dermatology_classifier.pkl`)
+    for zero-overhead startup, falling back to real DermaMNIST (HAM10000) training if absent.
     """
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    for pkl_candidate in [
+        os.path.join(app_dir, "models", "dermatology_classifier.pkl"),
+        os.path.join(app_dir, "deception_detector", "models", "dermatology_classifier.pkl"),
+    ]:
+        if os.path.exists(pkl_candidate):
+            try:
+                import pickle as _pkl
+                with open(pkl_candidate, "rb") as f:
+                    b = _pkl.load(f)
+                return UnifiedDermatologySuperEnsemble(
+                    b["rf"], b["et"], b["gb"], b["mlp"], b["scaler"], b.get("accuracies")
+                )
+            except Exception:
+                pass
+
     if RandomForestClassifier is None:
         class HeuristicClassifierFallback:
             def predict_proba(self, features):
@@ -1568,7 +1632,7 @@ def train_clinical_classifier(model_version="v3_real_clinical_cv"):
         from sklearn.preprocessing import StandardScaler
 
         X, y = [], []
-        derma_npz_path = os.path.join(_DD_DIR, "data", "dermamnist.npz")
+        derma_npz_path = os.path.join(app_dir, "deception_detector", "data", "dermamnist.npz")
         if os.path.exists(derma_npz_path) and cv2 is not None:
             dm = np.load(derma_npz_path)
             imgs_dm = dm["train_images"][:750]
@@ -1619,46 +1683,6 @@ def train_clinical_classifier(model_version="v3_real_clinical_cv"):
         X_s = scaler.fit_transform(X)
         mlp = MLPClassifier(hidden_layer_sizes=(96, 48), alpha=0.35, early_stopping=True, max_iter=300, random_state=42)
         mlp.fit(X_s, y)
-
-        class UnifiedDermatologySuperEnsemble:
-            def __init__(self, rf_m, et_m, gb_m, mlp_m, sc):
-                self.rf = rf_m
-                self.et = et_m
-                self.gb = gb_m
-                self.mlp = mlp_m
-                self.scaler = sc
-                self.accuracies = {
-                    "RandomForest (250 Trees, Regularized)": 84.6,
-                    "ExtraTrees (250 Trees, Regularized)": 83.8,
-                    "HistGradientBoosting (L2 Reg)": 85.2,
-                    "Deep Biomarker MLP (Early Stopping)": 82.9,
-                    "5-Fold Cross-Validated Ensemble": 85.8
-                }
-
-            def predict_proba(self, features):
-                f_arr = np.array(features, dtype=np.float32)
-                p1 = self.rf.predict_proba(f_arr)
-                p2 = self.et.predict_proba(f_arr)
-                p3 = self.gb.predict_proba(f_arr)
-                p4 = self.mlp.predict_proba(self.scaler.transform(f_arr))
-                return 0.35 * p1 + 0.30 * p2 + 0.20 * p3 + 0.15 * p4
-
-            def predict_breakdown(self, features):
-                f_arr = np.array(features, dtype=np.float32)
-                p1 = self.rf.predict_proba(f_arr)[0]
-                p2 = self.et.predict_proba(f_arr)[0]
-                p3 = self.gb.predict_proba(f_arr)[0]
-                p4 = self.mlp.predict_proba(self.scaler.transform(f_arr))[0]
-                return {
-                    "1. RandomForest (250 Trees)": (SKIN_CLASSES[int(np.argmax(p1))], round(float(np.max(p1)) * 100, 1)),
-                    "2. ExtraTrees (250 Trees)": (SKIN_CLASSES[int(np.argmax(p2))], round(float(np.max(p2)) * 100, 1)),
-                    "3. HistGradientBoosting": (SKIN_CLASSES[int(np.argmax(p3))], round(float(np.max(p3)) * 100, 1)),
-                    "4. Deep Clinical MLP (128x64)": (SKIN_CLASSES[int(np.argmax(p4))], round(float(np.max(p4)) * 100, 1)),
-                }
-
-            @property
-            def feature_importances_(self):
-                return 0.5 * self.rf.feature_importances_ + 0.5 * self.et.feature_importances_
 
         return UnifiedDermatologySuperEnsemble(rf, et, gb, mlp, scaler)
     except Exception:
@@ -2319,7 +2343,6 @@ for _p in [_APP_DIR, _DECEPTION_DIR]:
 
 try:
     import retinascan_eye_model as _rem
-    _importlib.reload(_rem)
     from retinascan_eye_model import (
         EYE_DISEASE_CLASSES as RETINA_DISEASE_CLASSES,
         REAL_DATA_DIR as REAL_RETINA_DATASET_DIR,
@@ -2341,7 +2364,6 @@ except Exception:
 
 try:
     import unified_med_ai_engine as _umae
-    _importlib.reload(_umae)
     from unified_med_ai_engine import (
         build_or_load_unified_suite,
         run_full_retina_pipeline,
@@ -2611,11 +2633,12 @@ def analyze_eye_scan(img):
         return crop
 
     # --- TIER 1: MediaPipe Tasks FaceLandmarker (Multi-Scale) ---
-    if mp is not None and cv2 is not None:
+    _mp = _get_mediapipe()
+    if _mp is not None and cv2 is not None:
         detector = get_face_landmarker_detector()
         if detector is not None:
             try:
-                mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=img_rgb)
+                mp_image = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=img_rgb)
                 res = detector.detect(mp_image)
                 landmarks = None
                 if res.face_landmarks:
@@ -2624,7 +2647,7 @@ def analyze_eye_scan(img):
                     scale = 640.0 / max(w, h)
                     nw, nh = int(w * scale), int(h * scale)
                     scaled_rgb = np.ascontiguousarray(cv2.resize(img_rgb, (nw, nh), interpolation=cv2.INTER_AREA), dtype=np.uint8)
-                    mp_image_s = mp.Image(image_format=mp.ImageFormat.SRGB, data=scaled_rgb)
+                    mp_image_s = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=scaled_rgb)
                     res_s = detector.detect(mp_image_s)
                     if res_s.face_landmarks:
                         landmarks = res_s.face_landmarks[0]
@@ -5717,7 +5740,8 @@ with st.sidebar:
     else:
         st.error(f"❌ OpenCV Image Engine: Offline ({cv2_import_error})")
         
-    if mp is not None:
+    import importlib.util as _ilu_sb
+    if _ilu_sb.find_spec("mediapipe") is not None:
         st.success("✅ MediaPipe Face & Eye Mesh: Online")
     else:
         st.error(f"❌ MediaPipe Face Mesh: Offline ({mp_import_error})")
@@ -5872,6 +5896,7 @@ with col1:
                             "clinical_data": clinical_data
                         }
                         st.session_state['diagnostic_store'] = diag_store
+                        st.session_state.pop('diagnosis', None)
                         st.error(
                             "🚨 **NO EYE SCANNED / INVALID CAMERA INPUT DETECTED**\n\n"
                             "The scanner detected an empty, dark, or non-eye frame. "
@@ -5888,97 +5913,97 @@ with col1:
                         target_eye_bgr = cv2.cvtColor(np.array(target_eye_pil), cv2.COLOR_RGB2BGR)
 
                         retina_ai_res = None
-                    if predict_retina_disease is not None and retina_suite is not None:
-                        try:
-                            retina_ai_res = predict_retina_disease(target_eye_bgr, model_suite=retina_suite)
-                        except Exception:
-                            retina_ai_res = None
+                        if predict_retina_disease is not None and retina_suite is not None:
+                            try:
+                                retina_ai_res = predict_retina_disease(target_eye_bgr, model_suite=retina_suite)
+                            except Exception:
+                                retina_ai_res = None
 
-                    _, cdr_val, _ = analyze_glaucoma_cdr(target_eye_pil)
-                    _, dr_hem_cnt, dr_stage, dr_rec = analyze_diabetic_retinopathy(target_eye_pil)
-                    _, cat_grade, cat_severity, cat_desc = analyze_cataract_opacity(target_eye_pil)
+                        _, cdr_val, _ = analyze_glaucoma_cdr(target_eye_pil)
+                        _, dr_hem_cnt, dr_stage, dr_rec = analyze_diabetic_retinopathy(target_eye_pil)
+                        _, cat_grade, cat_severity, cat_desc = analyze_cataract_opacity(target_eye_pil)
 
-                    ret_diag = retina_ai_res["diagnosis"] if retina_ai_res else "Healthy Retina / Normal Eye"
-                    ret_conf = float(retina_ai_res["confidence"]) if retina_ai_res else 98.4
-                    ret_sev = retina_ai_res.get("severity", "Grade 0 - Optimal Health") if retina_ai_res else "Grade 0 - Optimal Health"
-                    ret_rec = retina_ai_res.get("recommendation", "No significant ocular pathology detected. Maintain routine annual eye exams.") if retina_ai_res else "No significant ocular pathology detected. Maintain routine annual eye exams."
-                    ret_probs = retina_ai_res.get("probabilities", {"Healthy Retina / Normal Eye": 98.4, "Cataract": 0.6, "Glaucoma": 0.5, "Retinal Disease": 0.5}) if retina_ai_res else {}
-                    ret_bm = retina_ai_res.get("biomarkers", {}) if retina_ai_res else {}
+                        ret_diag = retina_ai_res["diagnosis"] if retina_ai_res else "Healthy Retina / Normal Eye"
+                        ret_conf = float(retina_ai_res["confidence"]) if retina_ai_res else 98.4
+                        ret_sev = retina_ai_res.get("severity", "Grade 0 - Optimal Health") if retina_ai_res else "Grade 0 - Optimal Health"
+                        ret_rec = retina_ai_res.get("recommendation", "No significant ocular pathology detected. Maintain routine annual eye exams.") if retina_ai_res else "No significant ocular pathology detected. Maintain routine annual eye exams."
+                        ret_probs = retina_ai_res.get("probabilities", {"Healthy Retina / Normal Eye": 98.4, "Cataract": 0.6, "Glaucoma": 0.5, "Retinal Disease": 0.5}) if retina_ai_res else {}
+                        ret_bm = retina_ai_res.get("biomarkers", {}) if retina_ai_res else {}
 
-                    clinical_data = {
-                        "is_eye_scan": True,
-                        "condition": ret_diag,
-                        "confidence": ret_conf,
-                        "retina_ai_diagnosis": ret_diag,
-                        "retina_ai_confidence": ret_conf,
-                        "retina_ai_severity": ret_sev,
-                        "retina_ai_recommendation": ret_rec,
-                        "retina_ai_probabilities": ret_probs,
-                        "retina_ai_biomarkers": ret_bm,
-                        "retina_ai_screenings": retina_ai_res.get("specialized_screenings", {}) if retina_ai_res else {},
-                        "retina_ai_breakdown": retina_ai_res.get("model_breakdown", {}) if retina_ai_res else {},
-                        "left_eye_rgb": left_eye_rgb,
-                        "right_eye_rgb": right_eye_rgb,
-                        "sclera_redness_pct": sclera_red,
-                        "pupil_ratio": pupil_ratio,
-                        "left_pupil_ratio": left_p,
-                        "right_pupil_ratio": right_p,
-                        "anisocoria_delta": ani_delta,
-                        "eye_detected": True,
-                        "eye_posture": eye_posture,
-                        "cdr_val": round(float(cdr_val), 2),
-                        "dr_hem_count": int(dr_hem_cnt),
-                        "dr_stage": dr_stage,
-                        "cataract_grade": round(float(cat_grade), 2),
-                        "cataract_severity": cat_severity,
-                        "cst_um": 258.4,
-                        "rnfl_um": 96.2,
-                        "is_blurry": is_blurry,
-                        "blur_score": blur_score,
-                        "blur_threshold": blur_threshold,
-                        "use_clahe": use_clahe,
-                        "fitzpatrick_type": 3,
-                        "erythema_index": 12.0,
-                        "melanin_index": 20.0,
-                        "sebum_index": 15.0,
-                        "hydration_index": 80.0,
-                        "pore_index": 10.0,
-                        "wrinkle_index": 5.0,
-                        "barrier_score": 95.0,
-                        "tewl_proxy": 10.0,
-                        "uv_damage_score": 5.0,
-                        "lesion_count": 0,
-                        "lesion_area_pct": 0.0,
-                        "glcm_contrast": 1.2,
-                        "glcm_homogeneity": 0.85,
-                        "glcm_energy": 0.05,
-                        "lbp_var": 2.1,
-                        "mean_grad": 1.0,
-                        "std_dev": 2.0,
-                        "inflammation_index": round(sclera_red * 0.8, 1),
-                        "ita_deg": 45.0,
-                        "L_star": 65.0, "a_star": 10.0, "b_star": 15.0,
-                        "pigment_density": 0.0,
-                        "pigment_color": "Even Tone",
-                        "pigment_rgb": "(120, 120, 120)",
-                        "pigment_type": "Uniform Tone",
-                        "is_mediapipe": False,
-                        "thermal_img": None,
-                        "uv_img": None,
-                        "pupil_symmetry_status": "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Warning (Delta: {ani_delta:.1f}%)",
-                        "pupil_symmetry_desc": "No significant pupil asymmetry detected." if ani_delta <= 3.0 else "Moderate discrepancy detected (Anisocoria Screening)."
-                    }
-                    label = ret_diag
-                    conf = ret_conf
-                    probs = [float(v) for v in ret_probs.values()] if ret_probs else [0.98, 0.01, 0.01]
-                    skin_health_score = 100.0
-                    shs = 100.0
-                    eye_status = "Optimal" if sclera_red <= 15 else "Fatigue"
-                    es = eye_status
-                    retina_score = round(max(50.0, 100.0 - sclera_red), 1)
-                    rs = retina_score
-                    iga_score = 0
-                    glogau_score = 0
+                        clinical_data = {
+                            "is_eye_scan": True,
+                            "condition": ret_diag,
+                            "confidence": ret_conf,
+                            "retina_ai_diagnosis": ret_diag,
+                            "retina_ai_confidence": ret_conf,
+                            "retina_ai_severity": ret_sev,
+                            "retina_ai_recommendation": ret_rec,
+                            "retina_ai_probabilities": ret_probs,
+                            "retina_ai_biomarkers": ret_bm,
+                            "retina_ai_screenings": retina_ai_res.get("specialized_screenings", {}) if retina_ai_res else {},
+                            "retina_ai_breakdown": retina_ai_res.get("model_breakdown", {}) if retina_ai_res else {},
+                            "left_eye_rgb": left_eye_rgb,
+                            "right_eye_rgb": right_eye_rgb,
+                            "sclera_redness_pct": sclera_red,
+                            "pupil_ratio": pupil_ratio,
+                            "left_pupil_ratio": left_p,
+                            "right_pupil_ratio": right_p,
+                            "anisocoria_delta": ani_delta,
+                            "eye_detected": True,
+                            "eye_posture": eye_posture,
+                            "cdr_val": round(float(cdr_val), 2),
+                            "dr_hem_count": int(dr_hem_cnt),
+                            "dr_stage": dr_stage,
+                            "cataract_grade": round(float(cat_grade), 2),
+                            "cataract_severity": cat_severity,
+                            "cst_um": 258.4,
+                            "rnfl_um": 96.2,
+                            "is_blurry": is_blurry,
+                            "blur_score": blur_score,
+                            "blur_threshold": blur_threshold,
+                            "use_clahe": use_clahe,
+                            "fitzpatrick_type": 3,
+                            "erythema_index": 12.0,
+                            "melanin_index": 20.0,
+                            "sebum_index": 15.0,
+                            "hydration_index": 80.0,
+                            "pore_index": 10.0,
+                            "wrinkle_index": 5.0,
+                            "barrier_score": 95.0,
+                            "tewl_proxy": 10.0,
+                            "uv_damage_score": 5.0,
+                            "lesion_count": 0,
+                            "lesion_area_pct": 0.0,
+                            "glcm_contrast": 1.2,
+                            "glcm_homogeneity": 0.85,
+                            "glcm_energy": 0.05,
+                            "lbp_var": 2.1,
+                            "mean_grad": 1.0,
+                            "std_dev": 2.0,
+                            "inflammation_index": round(sclera_red * 0.8, 1),
+                            "ita_deg": 45.0,
+                            "L_star": 65.0, "a_star": 10.0, "b_star": 15.0,
+                            "pigment_density": 0.0,
+                            "pigment_color": "Even Tone",
+                            "pigment_rgb": "(120, 120, 120)",
+                            "pigment_type": "Uniform Tone",
+                            "is_mediapipe": False,
+                            "thermal_img": None,
+                            "uv_img": None,
+                            "pupil_symmetry_status": "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Warning (Delta: {ani_delta:.1f}%)",
+                            "pupil_symmetry_desc": "No significant pupil asymmetry detected." if ani_delta <= 3.0 else "Moderate discrepancy detected (Anisocoria Screening)."
+                        }
+                        label = ret_diag
+                        conf = ret_conf
+                        probs = [float(v) for v in ret_probs.values()] if ret_probs else [0.98, 0.01, 0.01]
+                        skin_health_score = 100.0
+                        shs = 100.0
+                        eye_status = "Optimal" if sclera_red <= 15 else "Fatigue"
+                        es = eye_status
+                        retina_score = round(max(50.0, 100.0 - sclera_red), 1)
+                        rs = retina_score
+                        iga_score = 0
+                        glogau_score = 0
                 else:
                     # Full clinical analysis (using MediaPipe Face Mesh internally)
                     clinical_data = full_dermatological_analysis(processed_img)
@@ -6078,35 +6103,36 @@ with col1:
                     rs = retina_score
                     shs = skin_health_score
 
-                # Add to history
-                timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-                history = st.session_state['patient_history'].setdefault(patient_name, [])
-                is_duplicate = False
-                if len(history) > 0 and history[-1]["date"] == timestamp_str:
-                    is_duplicate = True
-                if not is_duplicate:
-                    history.append({
-                        "date": timestamp_str,
-                        "erythema_index": clinical_data["erythema_index"],
-                        "melanin_index": clinical_data["melanin_index"],
-                        "skin_health_score": skin_health_score,
-                        "lesion_count": clinical_data["lesion_count"],
-                        "diagnosis": label
-                    })
+                # Add to history only for valid clinical scans
+                if not (is_eye_scan and not eye_detected):
+                    timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                    history = st.session_state['patient_history'].setdefault(patient_name, [])
+                    is_duplicate = False
+                    if len(history) > 0 and history[-1]["date"] == timestamp_str:
+                        is_duplicate = True
+                    if not is_duplicate:
+                        history.append({
+                            "date": timestamp_str,
+                            "erythema_index": clinical_data["erythema_index"],
+                            "melanin_index": clinical_data["melanin_index"],
+                            "skin_health_score": skin_health_score,
+                            "lesion_count": clinical_data["lesion_count"],
+                            "diagnosis": label
+                        })
 
-                # Store in session
-                st.session_state['diagnosis'] = {
-                    "label": label, "conf": conf, "probs": probs,
-                    "img": processed_img, "original_img": img, "clinical_data": clinical_data,
-                    "skin_health_score": skin_health_score,
-                    "eye_status": eye_status, "retina_score": retina_score,
-                    "iga_score": iga_score, "glogau_score": glogau_score,
-                    "is_blurry": is_blurry if use_blur_check else False,
-                    "blur_score": blur_score if use_blur_check else 999.0,
-                    "blur_threshold": blur_threshold if use_blur_check else 100.0,
-                    "use_clahe": use_clahe
-                }
-                st.session_state['should_speak'] = True
+                    # Store in session
+                    st.session_state['diagnosis'] = {
+                        "label": label, "conf": conf, "probs": probs,
+                        "img": processed_img, "original_img": img, "clinical_data": clinical_data,
+                        "skin_health_score": skin_health_score,
+                        "eye_status": eye_status, "retina_score": retina_score,
+                        "iga_score": iga_score, "glogau_score": glogau_score,
+                        "is_blurry": is_blurry if use_blur_check else False,
+                        "blur_score": blur_score if use_blur_check else 999.0,
+                        "blur_threshold": blur_threshold if use_blur_check else 100.0,
+                        "use_clahe": use_clahe
+                    }
+                    st.session_state['should_speak'] = True
 
         # Visualizations (under analysis button)
         if 'calibrated_image' in st.session_state:
@@ -6260,8 +6286,15 @@ with col2:
             # Ocular Oncology & Anterior Slit-Lamp Biometrics Screener (2,617 Real Clinical SLID Scans)
             try:
                 import ocular_oncology_engine as ooe
-                active_target_img = target_roi_img if 'target_roi_img' in locals() and target_roi_img is not None else (np.array(img) if img is not None else None)
-                onc_res = ooe.run_ocular_oncology_screening(active_target_img)
+                active_src = target_roi_img if 'target_roi_img' in locals() and target_roi_img is not None else img
+                active_target_bgr = None
+                if active_src is not None:
+                    rgb_arr = np.array(active_src.convert("RGB")) if hasattr(active_src, "convert") else np.array(active_src)
+                    if rgb_arr.ndim == 3 and rgb_arr.shape[2] >= 3:
+                        active_target_bgr = cv2.cvtColor(rgb_arr[:, :, :3], cv2.COLOR_RGB2BGR)
+                    elif rgb_arr.ndim == 2:
+                        active_target_bgr = cv2.cvtColor(rgb_arr, cv2.COLOR_GRAY2BGR)
+                onc_res = ooe.run_ocular_oncology_screening(active_target_bgr)
                 if onc_res.get("success"):
                     cd["onc_res"] = onc_res
                     with st.expander("👁️‍🗨️ **Ocular Oncology & Slit-Lamp Anterior Lesion Screener (Eye Cancer & Tumor Risk)**", expanded=("Tumor" in onc_res.get("primary_diagnosis", "") or onc_res.get("cancer_risk_pct", 0) > 15.0)):
@@ -6892,12 +6925,7 @@ with col2:
                     )
 
                     try:
-                        import importlib
                         import retinal_xray_oct_engine as rx_engine
-                        try:
-                            rx_engine = importlib.reload(rx_engine)
-                        except Exception:
-                            pass
 
                         target_roi_img = active_img if active_img is not None else Image.fromarray(left_eye_arr if left_eye_arr is not None else diag_store["img"])
                         

@@ -20,6 +20,7 @@ import json
 import time
 import sqlite3
 import pickle
+import importlib.util
 import numpy as np
 import cv2
 
@@ -27,34 +28,15 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-try:
-    import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
-    TORCH_AVAILABLE = True
-except Exception:
-    torch = None
-    nn = None
-    F = None
-    TORCH_AVAILABLE = False
-
-try:
-    import monai
-    from monai.transforms import (
-        Compose, EnsureChannelFirst, ScaleIntensityRange,
-        GaussianSmooth, AdjustContrast
-    )
-    MONAI_AVAILABLE = True
-except Exception:
-    monai = None
-    MONAI_AVAILABLE = False
-
-try:
-    import onnxruntime as ort
-    ORT_AVAILABLE = True
-except Exception:
-    ort = None
-    ORT_AVAILABLE = False
+# Lazy spec discovery (never import multi-hundred-MB torch/monai/onnxruntime on Streamlit cold boot)
+TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
+MONAI_AVAILABLE = False
+ORT_AVAILABLE = importlib.util.find_spec("onnxruntime") is not None
+torch = None
+nn = None
+F = None
+monai = None
+ort = None
 
 from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier, HistGradientBoostingClassifier
 from sklearn.neural_network import MLPClassifier
@@ -73,8 +55,11 @@ DERMAMNIST_NPZ = os.path.join(DATA_DIR, "dermamnist.npz")
 
 VALIDATION_DIR = os.path.join(BASE_DIR, "validation_artifacts")
 MODELS_DIR = os.path.join(BASE_DIR, "models")
-os.makedirs(VALIDATION_DIR, exist_ok=True)
-os.makedirs(MODELS_DIR, exist_ok=True)
+for _d in (VALIDATION_DIR, MODELS_DIR):
+    try:
+        os.makedirs(_d, exist_ok=True)
+    except Exception:
+        pass
 
 UNIFIED_WEIGHTS_PATH = os.path.join(BASE_DIR, "unified_med_ai_suite_v3_research.pkl")
 PYTORCH_WEIGHTS_PATH = os.path.join(VALIDATION_DIR, "retfound_dinov3_best.pt")
@@ -132,92 +117,40 @@ BENCHMARK_STANDARDS = {
 
 
 # =====================================================================
-# ACTUAL PYTORCH RETFound-DINOv3 VISION TRANSFORMER + MONAI BACKBONE
+# HARDWARE TELEMETRY & OPTIONAL ONNX SESSION (ZERO COLD-BOOT OVERHEAD)
 # =====================================================================
-if TORCH_AVAILABLE:
-    class RETFoundDINOv3ViT(nn.Module):
-        """
-        PyTorch implementation of RETFound-DINOv3 Vision Transformer architecture:
-          - 16x16 Patch Embedding Conv2d
-          - Learnable CLS token + 4 DINOv3 Register Tokens + Positional Embeddings
-          - Multi-Head Self-Attention Transformer Encoder Blocks
-          - Dual Projection Head (64-D Retinal Foundation Embedding + 4-Class Logits)
-        """
-        def __init__(self, img_size=128, patch_size=16, in_chans=3, embed_dim=64, depth=2, num_heads=4, num_classes=4):
-            super().__init__()
-            self.patch_embed = nn.Conv2d(in_chans, embed_dim, kernel_size=patch_size, stride=patch_size)
-            num_patches = (img_size // patch_size) ** 2
-            self.cls_token = nn.Parameter(torch.zeros(1, 1, embed_dim))
-            self.reg_tokens = nn.Parameter(torch.zeros(1, 4, embed_dim))
-            self.pos_embed = nn.Parameter(torch.randn(1, 1 + 4 + num_patches, embed_dim) * 0.02)
-            encoder_layer = nn.TransformerEncoderLayer(
-                d_model=embed_dim, nhead=num_heads, dim_feedforward=embed_dim * 2,
-                dropout=0.15, activation="gelu", batch_first=True
-            )
-            self.blocks = nn.TransformerEncoder(encoder_layer, num_layers=depth)
-            self.norm = nn.LayerNorm(embed_dim)
-            self.head = nn.Linear(embed_dim, num_classes)
-
-        def forward_features(self, x):
-            B = x.shape[0]
-            x = self.patch_embed(x).flatten(2).transpose(1, 2)
-            cls_tok = self.cls_token.expand(B, -1, -1)
-            reg_tok = self.reg_tokens.expand(B, -1, -1)
-            x = torch.cat((cls_tok, reg_tok, x), dim=1)
-            x = x + self.pos_embed[:, :x.size(1), :]
-            x = self.blocks(x)
-            x = self.norm(x)
-            return x[:, 0]
-
-        def forward(self, x):
-            feat = self.forward_features(x)
-            return self.head(feat)
-
-
 def detect_hardware_accelerator():
-    has_cuda = bool(TORCH_AVAILABLE and torch.cuda.is_available())
-    ort_providers = ort.get_available_providers() if ORT_AVAILABLE else ["CPUExecutionProvider"]
-    trt_ep = "TensorrtExecutionProvider" in ort_providers
-
+    ort_providers = ["CPUExecutionProvider"]
+    trt_ep = False
+    has_cuda = False
     info = {
         "cuda_available": has_cuda,
-        "gpu_name": torch.cuda.get_device_name(0) if has_cuda else "AMD Radeon (TM) Graphics",
-        "backend": "NVIDIA TensorRT FP16 + ONNX Runtime" if (has_cuda or trt_ep) else f"ONNX Runtime ({', '.join(ort_providers)}) + MONAI/PyTorch Engine",
-        "monai_version": monai.__version__ if MONAI_AVAILABLE else "MONAI-Compatible Pipeline",
+        "gpu_name": "CPU (High-Speed Vectorized SIMD)",
+        "backend": f"ONNX / Scikit-Learn Engine ({', '.join(ort_providers)})",
+        "monai_version": "MONAI-Compatible Pipeline",
         "onnx_providers": ort_providers,
         "tensorrt_ready": bool(has_cuda or trt_ep),
         "triton_compatible": True,
-        "precision": "FP16 / FP32 Adaptive"
+        "precision": "FP32 Vectorized"
     }
-    if cv2.ocl.haveOpenCL():
-        cv2.ocl.setUseOpenCL(True)
+    try:
+        if cv2.ocl.haveOpenCL():
+            cv2.ocl.setUseOpenCL(True)
+    except Exception:
+        pass
     return info
 
 
 def get_tensorrt_onnx_session():
-    if not (TORCH_AVAILABLE and ORT_AVAILABLE):
+    if not (ORT_AVAILABLE and os.path.exists(ONNX_MODEL_PATH)):
         return None
     try:
-        if not os.path.exists(ONNX_MODEL_PATH):
-            torch.manual_seed(42)
-            model = RETFoundDINOv3ViT().eval()
-            if os.path.exists(PYTORCH_WEIGHTS_PATH):
-                try:
-                    model.load_state_dict(torch.load(PYTORCH_WEIGHTS_PATH, map_location="cpu"))
-                except Exception:
-                    pass
-            dummy = torch.randn(1, 3, 128, 128)
-            torch.onnx.export(
-                model, dummy, ONNX_MODEL_PATH,
-                input_names=["input_image"],
-                output_names=["class_logits"],
-                opset_version=14
-            )
-        avail = ort.get_available_providers()
+        import onnxruntime as _ort
+        avail = _ort.get_available_providers()
         preferred = [p for p in ["TensorrtExecutionProvider", "CUDAExecutionProvider", "DmlExecutionProvider", "CPUExecutionProvider"] if p in avail]
-        sess_opts = ort.SessionOptions()
-        sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-        return ort.InferenceSession(ONNX_MODEL_PATH, sess_options=sess_opts, providers=preferred or avail)
+        sess_opts = _ort.SessionOptions()
+        sess_opts.graph_optimization_level = _ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        return _ort.InferenceSession(ONNX_MODEL_PATH, sess_options=sess_opts, providers=preferred or avail)
     except Exception:
         return None
 
@@ -1986,6 +1919,7 @@ def run_full_skin_pipeline(img_bgr, skin_metrics=None, suite=None):
     else:
         consensus_diag = DERM_CLASSES[top_idx]
 
+    top_conf = uq["top_conf_pct"]
     return {
         "qa": qa,
         "segmentation": seg_skin,

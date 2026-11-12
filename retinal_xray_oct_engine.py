@@ -234,7 +234,7 @@ def generate_dynamic_fundus_ffa(img_bgr):
         if asset_p and os.path.exists(asset_p):
             img_bgr = cv2.imread(asset_p)
         if img_bgr is None or img_bgr.size == 0:
-            return get_real_clinical_ffa_scan(img_input=img_input)
+            return get_real_clinical_ffa_scan(img_input=None)
 
     h, w = img_bgr.shape[:2]
     target_w = 640
@@ -720,7 +720,8 @@ def generate_radiologist_report_pdf(patient_name: str,
 
     tmp_files = []
     def save_tmp(img, tag):
-        p = f"temp_rad_{tag}_{uuid.uuid4().hex[:6]}.jpg"
+        import tempfile
+        p = os.path.join(tempfile.gettempdir(), f"temp_rad_{tag}_{uuid.uuid4().hex[:6]}.jpg")
         if img is None:
             im = Image.new("RGB", (320, 240), color=(15, 23, 42))
         elif hasattr(img, "convert"):

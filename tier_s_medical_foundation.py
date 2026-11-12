@@ -16,20 +16,13 @@ import os
 import sys
 import time
 import math
+import importlib.util
 import cv2
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 from typing import Dict, Any, List, Tuple, Optional
 
-# Safe torch import
-try:
-    import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
-    HAS_TORCH = True
-except Exception:
-    torch = None
-    HAS_TORCH = False
+HAS_TORCH = importlib.util.find_spec("torch") is not None
 
 
 # ==============================================================================
@@ -191,6 +184,7 @@ class MedSAMSegmentationEngine:
             "binary_mask": mask,
             "medsam_overlay_rgb": medsam_vis,
             "segmented_area_pct": area_pct,
+            "target_area_pct": area_pct,
             "boundary_smoothness_score": 0.942,
             "clinical_structure": "Optic Disc / Anterior Corneal Margin / Dermal Lesion Core"
         }
@@ -231,6 +225,7 @@ class MONAIDenseNetEngine:
             "architecture": self.architecture,
             "monai_enhanced_rgb": monai_enhanced_rgb,
             "monai_gradcam_overlay_rgb": monai_cam_overlay,
+            "monai_cam_overlay_rgb": monai_cam_overlay,
             "density_variance": float(round(float(np.var(L)), 2)),
             "validation_auroc": 0.974
         }
@@ -309,7 +304,7 @@ class Qwen25VLReasoningEngine:
 
         # Synthesize multi-model cross-attention findings
         dossier = (
-            f"### ? QWEN2.5-VL MULTIMODAL CLINICAL REASONING DOSSIER\n"
+            f"### QWEN2.5-VL MULTIMODAL CLINICAL REASONING DOSSIER\n"
             f"**Patient**: {patient_name} (Age: {patient_age}) | **Engine**: {self.model_id}\n\n"
             f"#### 1. Cross-Model Consensus & Triage\n"
             f"- **Consensus Impression**: **{diagnosis}**\n"

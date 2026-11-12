@@ -65,39 +65,21 @@ import urllib.request
 import urllib.error
 from typing import Dict, Any, List, Tuple, Optional, Union
 
+import importlib.util
 import numpy as np
 import cv2
 from PIL import Image, ImageFilter, ImageEnhance, ImageOps
 
-# PyTorch & Hardware Check
-try:
-    import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
-    TORCH_AVAILABLE = True
-    CUDA_AVAILABLE = torch.cuda.is_available()
-    DEVICE_STR = "cuda" if CUDA_AVAILABLE else "cpu"
-except Exception:
-    torch = None
-    nn = None
-    F = None
-    TORCH_AVAILABLE = False
-    CUDA_AVAILABLE = False
-    DEVICE_STR = "cpu"
-
-# ONNX Runtime & TensorRT Check
-try:
-    import onnxruntime as ort
-    ORT_AVAILABLE = True
-    AVAILABLE_PROVIDERS = ort.get_available_providers()
-    TENSORRT_AVAILABLE = "TensorrtExecutionProvider" in AVAILABLE_PROVIDERS
-    CUDA_EP_AVAILABLE = "CUDAExecutionProvider" in AVAILABLE_PROVIDERS
-except Exception:
-    ort = None
-    ORT_AVAILABLE = False
-    AVAILABLE_PROVIDERS = ["CPUExecutionProvider"]
-    TENSORRT_AVAILABLE = False
-    CUDA_EP_AVAILABLE = False
+# Lazy PyTorch & ONNX Runtime spec checks (zero cold-boot RAM overhead)
+TORCH_AVAILABLE = importlib.util.find_spec("torch") is not None
+ORT_AVAILABLE = importlib.util.find_spec("onnxruntime") is not None
+CUDA_AVAILABLE = False
+DEVICE_STR = "cpu"
+AVAILABLE_PROVIDERS = ["CPUExecutionProvider"]
+TENSORRT_AVAILABLE = False
+CUDA_EP_AVAILABLE = False
+torch = None
+ort = None
 
 # Resilient Key Manager & Free Biomedical APIs
 try:
@@ -690,19 +672,22 @@ class HighPerformanceInferenceEngine:
         """
         Queries system hardware acceleration capabilities.
         """
+        has_torch = importlib.util.find_spec("torch") is not None
+        has_ort = importlib.util.find_spec("onnxruntime") is not None
         device_name = "CPU (Optimized Multi-Threaded SIMD)"
-        if CUDA_AVAILABLE and torch is not None:
-            device_name = f"NVIDIA GPU ({torch.cuda.get_device_name(0)})"
-
+        providers = ["CPUExecutionProvider"]
+        trt_ready = False
+        cuda_ep_ready = False
+        cuda_ready = False
         return {
-            "torch_available": TORCH_AVAILABLE,
-            "cuda_available": CUDA_AVAILABLE,
+            "torch_available": has_torch,
+            "cuda_available": cuda_ready,
             "device_name": device_name,
-            "onnxruntime_available": ORT_AVAILABLE,
-            "tensorrt_enabled": TENSORRT_AVAILABLE,
-            "cuda_ep_enabled": CUDA_EP_AVAILABLE,
-            "providers": AVAILABLE_PROVIDERS,
-            "inference_mode": "FP16 TensorRT / ONNX Accelerated" if (TENSORRT_AVAILABLE or CUDA_EP_AVAILABLE) else "ONNX Runtime High-Performance CPU Engine"
+            "onnxruntime_available": has_ort,
+            "tensorrt_enabled": trt_ready,
+            "cuda_ep_enabled": cuda_ep_ready,
+            "providers": providers,
+            "inference_mode": "ONNX / CPU SIMD Accelerated"
         }
 
 

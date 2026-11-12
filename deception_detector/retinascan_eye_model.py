@@ -2,23 +2,23 @@ import os
 import sys
 import json
 import pickle
+import importlib.util
 import cv2
 import numpy as np
 
-# Try importing TensorFlow / Keras for the RetinaScan MobileNetV2 CNN & Biomarker MLP
-try:
-    import tensorflow as tf
-    from tensorflow.keras import layers, models
-    TF_AVAILABLE = True
-except ImportError:
-    TF_AVAILABLE = False
+# Cloud-safe: TensorFlow/Keras and MediaPipe are never imported eagerly at module load time
+TF_AVAILABLE = False
+MP_AVAILABLE = importlib.util.find_spec("mediapipe") is not None
 
-# Try importing MediaPipe for real-time eye & iris/pupil tracking
-try:
-    import mediapipe as mp
-    MP_AVAILABLE = True
-except ImportError:
-    MP_AVAILABLE = False
+
+def _get_mp():
+    if not MP_AVAILABLE:
+        return None
+    try:
+        import mediapipe as mp
+        return mp
+    except Exception:
+        return None
 
 IMG_SIZE = 128
 
@@ -47,55 +47,41 @@ CLINICAL_RECOMMENDATIONS = {
     )
 }
 
-DEFAULT_SCRATCH_DIR = r"c:\Users\ishit jain\.gemini\antigravity\scratch\deception_detector"
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if os.path.basename(_THIS_DIR) == "deception_detector":
+    DEFAULT_SCRATCH_DIR = _THIS_DIR
+elif os.path.isdir(os.path.join(_THIS_DIR, "deception_detector")):
+    DEFAULT_SCRATCH_DIR = os.path.join(_THIS_DIR, "deception_detector")
+else:
+    DEFAULT_SCRATCH_DIR = _THIS_DIR
+
 MODELS_DIR = os.path.join(DEFAULT_SCRATCH_DIR, "models")
 REAL_DATA_DIR = os.path.join(DEFAULT_SCRATCH_DIR, "data", "real_retina_dataset")
 
 
 def build_retinascan_cnn():
     """
-    Builds the Transfer-Learned MobileNetV2 Deep Learning CNN for real retinal fundus
-    and eye disease classification.
+    Lightweight no-op stub in cloud deployment mode (uses 7-model 48-D sklearn ensemble instead).
     """
-    if not TF_AVAILABLE:
+    return None
+
+
+def _get_48d_extractor():
+    try:
+        if DEFAULT_SCRATCH_DIR not in sys.path:
+            sys.path.insert(0, DEFAULT_SCRATCH_DIR)
+        from unified_med_ai_engine import extract_real_ophthalmic_features
+        return extract_real_ophthalmic_features
+    except Exception:
         return None
-
-    base_model = tf.keras.applications.MobileNetV2(
-        input_shape=(IMG_SIZE, IMG_SIZE, 3),
-        include_top=False,
-        weights="imagenet"
-    )
-    base_model.trainable = True
-    for layer in base_model.layers[:-35]:
-        layer.trainable = False
-
-    inputs = layers.Input(shape=(IMG_SIZE, IMG_SIZE, 3), name="retina_input")
-    x = layers.Rescaling(2.0, offset=-1.0)(inputs)
-    x = base_model(x, training=False)
-    x = layers.GlobalAveragePooling2D(name="gap_features")(x)
-    x = layers.BatchNormalization()(x)
-    x = layers.Dense(256, activation="relu", name="deep_embedding_256")(x)
-    x = layers.Dropout(0.20)(x)
-    x = layers.Dense(128, activation="relu", name="deep_embedding_128")(x)
-    outputs = layers.Dense(len(EYE_DISEASE_CLASSES), activation="softmax", name="disease_probs")(x)
-
-    model = models.Model(inputs, outputs, name="RetinaScan_MobileNetV2_CNN")
-    model.compile(
-        optimizer="adam",
-        loss="sparse_categorical_crossentropy",
-        metrics=["accuracy"]
-    )
-    return model
 
 
 def load_trained_retina_suite():
     """
-    Loads the unified 5-model RetinaScan AI Suite:
-      1. MobileNetV2 Deep Retinal CNN (retinascan_cnn.keras) + 128-D Penultimate Embedding Extractor
-      2. Deep Clinical Biomarker MLP (biomarker_classifier.keras)
-      3. Random Forest Classifier (advanced_ml_ensemble.pkl)
-      4. ExtraTrees Classifier (advanced_ml_ensemble.pkl)
-      5. HistGradientBoosting Classifier (advanced_ml_ensemble.pkl)
+    Loads the unified 7-Model RetinaScan Clinical Ensemble (zero TensorFlow cold-boot overhead):
+      - Primary: `unified_retina_weights.pkl` (48-D StandardScaler + 7 real trained models)
+      - Fallback: `unified_med_ai_suite_v3_research.pkl` (ret_scaler + ret_models)
+      - Optional: `models/advanced_ml_ensemble.pkl` and `models/evaluation_report.json`
     """
     suite = {
         "cnn": None,
@@ -106,40 +92,39 @@ def load_trained_retina_suite():
         "rf_model": None,
         "et_model": None,
         "gb_model": None,
+        "ret_models": {},
+        "ret_scaler": None,
+        "ret_metrics": {},
         "scaler_mean": None,
         "scaler_std": None,
         "weights_loaded": False,
         "eval_report": None
     }
 
-    cnn_path = os.path.join(MODELS_DIR, "retinascan_cnn.keras")
-    mlp_path = os.path.join(MODELS_DIR, "biomarker_classifier.keras")
+    unified_w_path = os.path.join(DEFAULT_SCRATCH_DIR, "unified_retina_weights.pkl")
+    v3_w_path = os.path.join(DEFAULT_SCRATCH_DIR, "unified_med_ai_suite_v3_research.pkl")
     ml_bundle_path = os.path.join(MODELS_DIR, "advanced_ml_ensemble.pkl")
     scaler_path = os.path.join(MODELS_DIR, "scaler_params.npz")
     report_path = os.path.join(MODELS_DIR, "evaluation_report.json")
 
     try:
-        if TF_AVAILABLE and os.path.exists(cnn_path):
-            cnn = tf.keras.models.load_model(cnn_path)
-            suite["cnn"] = cnn
-            suite["cnn_model"] = cnn
-            suite["weights_loaded"] = True
-            try:
-                suite["embed_extractor"] = models.Model(
-                    inputs=cnn.input,
-                    outputs=cnn.get_layer("deep_embedding_128").output
-                )
-            except Exception:
-                suite["embed_extractor"] = None
-        elif TF_AVAILABLE:
-            cnn = build_retinascan_cnn()
-            suite["cnn"] = cnn
-            suite["cnn_model"] = cnn
+        if os.path.exists(unified_w_path):
+            with open(unified_w_path, "rb") as f:
+                pkg = pickle.load(f)
+            if pkg.get("models") and pkg.get("scaler") is not None:
+                suite["ret_models"] = pkg["models"]
+                suite["ret_scaler"] = pkg["scaler"]
+                suite["ret_metrics"] = pkg.get("metrics", {})
+                suite["weights_loaded"] = True
 
-        if TF_AVAILABLE and os.path.exists(mlp_path):
-            mlp = tf.keras.models.load_model(mlp_path)
-            suite["mlp"] = mlp
-            suite["mlp_model"] = mlp
+        if not suite["weights_loaded"] and os.path.exists(v3_w_path):
+            with open(v3_w_path, "rb") as f:
+                pkg = pickle.load(f)
+            if pkg.get("ret_models") and pkg.get("ret_scaler") is not None:
+                suite["ret_models"] = pkg["ret_models"]
+                suite["ret_scaler"] = pkg["ret_scaler"]
+                suite["ret_metrics"] = pkg.get("ret_val_metrics", {})
+                suite["weights_loaded"] = True
 
         if os.path.exists(ml_bundle_path):
             with open(ml_bundle_path, "rb") as f:
@@ -326,6 +311,8 @@ def predict_retina_disease(img_input, cnn_model=None, weights_loaded=False, mode
         img_bgr = cv2.imread(img_input)
         if img_bgr is None:
             raise ValueError(f"Unable to decode image at: {img_input}")
+    elif hasattr(img_input, "convert"):
+        img_bgr = cv2.cvtColor(np.array(img_input.convert("RGB")), cv2.COLOR_RGB2BGR)
     else:
         img_bgr = img_input
 
@@ -395,96 +382,43 @@ def predict_retina_disease(img_input, cnn_model=None, weights_loaded=False, mode
     if model_suite is None:
         model_suite = load_trained_retina_suite()
 
-    cnn_model = model_suite.get("cnn_model") or model_suite.get("cnn") or cnn_model
-    weights_loaded = model_suite.get("weights_loaded", weights_loaded)
+    ret_models = model_suite.get("ret_models") or {}
+    ret_scaler = model_suite.get("ret_scaler")
+    weights_loaded = bool(model_suite.get("weights_loaded", False) and ret_models and ret_scaler is not None)
 
-    p_cnn = None
-    p_mlp = None
-    p_rf = None
-    p_et = None
-    p_gb = None
     model_breakdown = {}
+    ensemble_probs_list = []
 
-    if TF_AVAILABLE and cnn_model is not None:
-        rgb_norm = cv2.cvtColor(resized_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-        img_batch = np.expand_dims(rgb_norm, axis=0)
-        p_cnn = cnn_model.predict(img_batch, verbose=0)[0]
-        c_idx = int(np.argmax(p_cnn))
-        model_breakdown["1. MobileNetV2 Deep Retinal CNN"] = {
-            "prediction": EYE_DISEASE_CLASSES[c_idx],
-            "confidence": round(float(p_cnn[c_idx]) * 100, 2)
-        }
-
-        embed_ext = model_suite.get("embed_extractor")
-        if embed_ext is None and cnn_model is not None:
+    if weights_loaded:
+        extractor_48 = _get_48d_extractor()
+        if extractor_48 is not None:
             try:
-                embed_ext = models.Model(
-                    inputs=cnn_model.input,
-                    outputs=cnn_model.get_layer("deep_embedding_128").output
-                )
-                model_suite["embed_extractor"] = embed_ext
+                feat_48 = extractor_48(img_bgr)
+                X_sc = ret_scaler.transform(np.asarray(feat_48, dtype=np.float32).reshape(1, -1))
+                for m_name, model in ret_models.items():
+                    try:
+                        probs_m = np.asarray(model.predict_proba(X_sc)[0], dtype=np.float32)
+                        if probs_m.shape[0] == len(EYE_DISEASE_CLASSES):
+                            ensemble_probs_list.append(probs_m)
+                            m_idx = int(np.argmax(probs_m))
+                            model_breakdown[m_name] = {
+                                "prediction": EYE_DISEASE_CLASSES[m_idx],
+                                "confidence": round(float(probs_m[m_idx]) * 100.0, 2)
+                            }
+                    except Exception:
+                        pass
             except Exception:
-                embed_ext = None
+                pass
 
-        if embed_ext is not None and model_suite.get("scaler_mean") is not None:
-            emb_vec = embed_ext.predict(img_batch, verbose=0)[0]
-            fused_vec = np.concatenate([feature_vec, emb_vec])
-            s_mean = np.asarray(model_suite["scaler_mean"], dtype=np.float32)
-            s_std = np.asarray(model_suite["scaler_std"], dtype=np.float32) + 1e-6
-            if len(s_mean) == len(fused_vec):
-                scaled_fused = np.expand_dims((fused_vec - s_mean) / s_std, axis=0)
-            else:
-                scaled_fused = np.expand_dims(fused_vec, axis=0)
-
-            if model_suite.get("mlp_model") is not None:
-                try:
-                    p_mlp = model_suite["mlp_model"].predict(scaled_fused, verbose=0)[0]
-                    m_idx = int(np.argmax(p_mlp))
-                    model_breakdown["2. 12-Biomarker Deep Clinical MLP"] = {
-                        "prediction": EYE_DISEASE_CLASSES[m_idx],
-                        "confidence": round(float(p_mlp[m_idx]) * 100, 2)
-                    }
-                except Exception:
-                    p_mlp = None
-            if model_suite.get("rf_model") is not None:
-                try:
-                    p_rf = model_suite["rf_model"].predict_proba(scaled_fused)[0]
-                    r_idx = int(np.argmax(p_rf))
-                    model_breakdown["3. Random Forest (300 Trees)"] = {
-                        "prediction": EYE_DISEASE_CLASSES[r_idx],
-                        "confidence": round(float(p_rf[r_idx]) * 100, 2)
-                    }
-                except Exception:
-                    p_rf = None
-            if model_suite.get("et_model") is not None:
-                try:
-                    p_et = model_suite["et_model"].predict_proba(scaled_fused)[0]
-                    e_idx = int(np.argmax(p_et))
-                    model_breakdown["4. ExtraTrees (300 Trees)"] = {
-                        "prediction": EYE_DISEASE_CLASSES[e_idx],
-                        "confidence": round(float(p_et[e_idx]) * 100, 2)
-                    }
-                except Exception:
-                    p_et = None
-            if model_suite.get("gb_model") is not None:
-                try:
-                    p_gb = model_suite["gb_model"].predict_proba(scaled_fused)[0]
-                    g_idx = int(np.argmax(p_gb))
-                    model_breakdown["5. HistGradientBoosting Classifier"] = {
-                        "prediction": EYE_DISEASE_CLASSES[g_idx],
-                        "confidence": round(float(p_gb[g_idx]) * 100, 2)
-                    }
-                except Exception:
-                    p_gb = None
-
-    if weights_loaded and p_cnn is not None and p_mlp is not None and p_rf is not None and p_et is not None and p_gb is not None:
-        final_probs = 0.30 * p_cnn + 0.20 * p_mlp + 0.20 * p_rf + 0.15 * p_et + 0.15 * p_gb
-    elif weights_loaded and p_cnn is not None and p_mlp is not None:
-        final_probs = 0.70 * p_cnn + 0.30 * p_mlp
-    elif weights_loaded and p_cnn is not None:
-        final_probs = p_cnn
-    elif p_cnn is not None:
-        final_probs = 0.40 * p_cnn + 0.60 * prior_probs
+    if ensemble_probs_list:
+        p_ens = np.mean(ensemble_probs_list, axis=0)
+        if modality == "ANTERIOR_WEBCAM_EYE":
+            # Mask out posterior-only diseases for anterior webcam scans while preserving Healthy vs Cataract signal
+            anterior_ens = np.array([p_ens[0], p_ens[1], 0.0, 0.0], dtype=np.float32)
+            anterior_ens = anterior_ens / (np.sum(anterior_ens) + 1e-6)
+            final_probs = 0.55 * anterior_ens + 0.45 * prior_probs
+        else:
+            final_probs = 0.85 * p_ens + 0.15 * prior_probs
     else:
         final_probs = prior_probs
 
@@ -532,7 +466,8 @@ def predict_retina_disease(img_input, cnn_model=None, weights_loaded=False, mode
         "specialized_screenings": screenings,
         "screenings": screenings,
         "model_breakdown": model_breakdown,
-        "weights_loaded": weights_loaded
+        "weights_loaded": weights_loaded,
+        "modality": modality
     }
 
 
@@ -624,8 +559,9 @@ def run_live_retina_scanner(suite):
         return
 
     face_mesh = None
-    if MP_AVAILABLE:
-        face_mesh = mp.solutions.face_mesh.FaceMesh(
+    _mp_mod = _get_mp()
+    if _mp_mod is not None:
+        face_mesh = _mp_mod.solutions.face_mesh.FaceMesh(
             max_num_faces=1,
             refine_landmarks=True,
             min_detection_confidence=0.5,

@@ -58,6 +58,123 @@ def load_ocular_oncology_suite():
     return None
 
 
+def extract_dense_pixel_features_48d(img_bgr):
+    """
+    Extracts a 48-dimensional dense pixel-level feature vector at 256x256 resolution
+    capturing physical ocular and oncological biomarkers (color moments, radial zones,
+    2D-FFT spectrum, edge gradients, photometry, optic contrast, and lesion morphometry).
+    """
+    if img_bgr is None or img_bgr.size == 0:
+        return np.zeros(48, dtype=np.float32)
+
+    img_256 = cv2.resize(img_bgr, (256, 256), interpolation=cv2.INTER_AREA)
+    h, w = 256, 256
+
+    rgb = cv2.cvtColor(img_256, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    gray = cv2.cvtColor(img_256, cv2.COLOR_BGR2GRAY).astype(np.float32) / 255.0
+    hsv = cv2.cvtColor(img_256, cv2.COLOR_BGR2HSV).astype(np.float32) / 255.0
+
+    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+
+    valid = gray > 0.04
+    if np.sum(valid) < 100:
+        valid = np.ones_like(gray, dtype=bool)
+
+    moments = []
+    for ch in [r, g, b]:
+        ch_v = ch[valid]
+        m = float(np.mean(ch_v))
+        s = float(np.std(ch_v)) + 1e-6
+        sk = float(np.mean(((ch_v - m) / s) ** 3))
+        kt = float(np.mean(((ch_v - m) / s) ** 4)) - 3.0
+        moments.extend([m, s, np.clip(sk, -5.0, 5.0) / 5.0, np.clip(kt, -5.0, 15.0) / 15.0])
+
+    yy, xx = np.ogrid[:h, :w]
+    cy, cx = h / 2.0, w / 2.0
+    dist_from_center = np.sqrt((yy - cy) ** 2 + (xx - cx) ** 2)
+    max_r = np.sqrt(cy ** 2 + cx ** 2)
+    r_norm = dist_from_center / max_r
+
+    zone_feats = []
+    rings = [(0.0, 0.20), (0.20, 0.45), (0.45, 0.75), (0.75, 1.0)]
+    for r_low, r_high in rings:
+        mask = (r_norm >= r_low) & (r_norm < r_high) & valid
+        if np.sum(mask) > 10:
+            zone_feats.append(float(np.mean(g[mask])))
+            zone_feats.append(float(np.std(g[mask])))
+        else:
+            zone_feats.extend([0.0, 0.0])
+
+    dft = np.fft.fft2(gray)
+    dft_shift = np.fft.fftshift(dft)
+    magnitude_spectrum = np.log(np.abs(dft_shift) + 1e-6)
+
+    low_freq = float(np.mean(magnitude_spectrum[dist_from_center < 25]))
+    mid_freq = float(np.mean(magnitude_spectrum[(dist_from_center >= 25) & (dist_from_center < 70)]))
+    high_freq = float(np.mean(magnitude_spectrum[dist_from_center >= 70]))
+    spectral_ratio = float(np.clip(high_freq / (low_freq + 1e-4), 0.0, 2.0))
+    fft_feats = [low_freq / 15.0, mid_freq / 15.0, high_freq / 15.0, spectral_ratio]
+
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    g_mag = np.sqrt(gx**2 + gy**2)
+    laplacian = np.abs(cv2.Laplacian((gray * 255).astype(np.uint8), cv2.CV_32F))
+
+    edge_feats = [
+        float(np.mean(np.abs(gx)[valid])),
+        float(np.mean(np.abs(gy)[valid])),
+        float(np.mean(g_mag[valid])),
+        float(np.std(g_mag[valid])),
+        float(np.var(laplacian[valid]) / 1200.0),
+        float(np.percentile(g_mag[valid], 90))
+    ]
+
+    hemo_contrast = float(np.clip(np.mean((r - g)[valid]) * 2.5, -1.0, 1.0))
+    sclera_redness = float(np.clip(np.mean((r - 0.5 * (g + b))[valid]) * 2.2, 0.0, 1.0))
+    c_mask = (dist_from_center < 60) & valid
+    pupil_nuclear_opacity = float(np.clip(np.mean(gray[c_mask]) * (1.0 - np.std(gray[c_mask]) * 2.0), 0.0, 1.0))
+    clahe = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
+    g_uint8 = (g * 255).astype(np.uint8)
+    rf_enh = clahe.apply(g_uint8).astype(np.float32) / 255.0
+    rf_vessel_prominence = float(np.clip(np.std(rf_enh[valid]) * 3.0, 0.0, 1.0))
+    mean_sat = float(np.mean(hsv[:, :, 1][valid]))
+    yellow_lipid_index = float(np.clip(np.mean(((r + g) * 0.5 - b)[valid]) * 1.5, 0.0, 1.0))
+    photo_feats = [hemo_contrast, sclera_redness, pupil_nuclear_opacity, rf_vessel_prominence, mean_sat, yellow_lipid_index]
+
+    p95 = float(np.percentile(gray[valid], 95))
+    p50 = float(np.percentile(gray[valid], 50)) + 1e-5
+    optic_contrast = float(np.clip((p95 - p50) / (p95 + 1e-5), 0.0, 1.0))
+    left_h = float(np.mean(gray[:, :w // 2]))
+    right_h = float(np.mean(gray[:, w // 2:])) + 1e-5
+    disc_asymmetry = float(np.clip(abs(left_h - right_h) / (left_h + right_h), 0.0, 1.0))
+    pale_mask = (gray > 0.82) & (r > 0.75) & valid
+    cup_pale_ratio = float(np.clip(np.mean(pale_mask) * 15.0, 0.0, 1.0))
+    isnt_ratio = float(np.clip(np.mean(np.abs(gy)[valid]) / (np.mean(np.abs(gx)[valid]) + 1e-5), 0.0, 2.0))
+    glaucoma_feats = [optic_contrast, disc_asymmetry, cup_pale_ratio, isnt_ratio]
+
+    dark_hem = (g < 0.22) & (r > 0.28) & valid
+    hem_score = float(np.clip(np.mean(dark_hem) * 8.0, 0.0, 1.0))
+    exudates = (g > 0.65) & (r > 0.70) & (g_mag > 0.15) & valid
+    exudate_score = float(np.clip(np.mean(exudates) * 10.0, 0.0, 1.0))
+    drusen = (r_norm < 0.35) & (g > 0.60) & (r > 0.68) & valid
+    drusen_score = float(np.clip(np.mean(drusen) * 8.0, 0.0, 1.0))
+    edges = cv2.Canny(g_uint8, 30, 95)
+    vessel_density = float(np.clip(np.mean(edges[valid] > 0) * 4.0, 0.0, 1.0))
+    dilated_edges = cv2.dilate(edges, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
+    edge_overlap = float(np.clip(np.mean(dilated_edges > 0) * 2.0, 0.0, 1.0))
+    rgb_dist = np.sqrt((r - g)**2 + (g - b)**2 + (b - r)**2)
+    color_hetero = float(np.clip(np.std(rgb_dist[valid]) * 4.0, 0.0, 1.0))
+    p99 = float(np.percentile(gray[valid], 99))
+    p1 = float(np.percentile(gray[valid], 1))
+    lesion_feats = [hem_score, exudate_score, drusen_score, vessel_density, edge_overlap, color_hetero, p99, p1]
+
+    vec = np.array(
+        moments + zone_feats + fft_feats + edge_feats + photo_feats + glaucoma_feats + lesion_feats,
+        dtype=np.float32
+    )
+    return np.nan_to_num(vec, nan=0.0, posinf=1.0, neginf=-1.0)
+
+
 def run_ocular_oncology_screening(img_bgr, feature_vector_48d=None):
     """
     Runs multi-model ocular oncology & anterior slit-lamp screening:
@@ -71,14 +188,12 @@ def run_ocular_oncology_screening(img_bgr, feature_vector_48d=None):
             "error": "No image or feature vector provided."
         }
 
+    if hasattr(img_bgr, "convert"):
+        img_bgr = cv2.cvtColor(np.array(img_bgr.convert("RGB")), cv2.COLOR_RGB2BGR)
+
     # Extract 48-D features if not passed
     if feature_vector_48d is None:
-        try:
-            from train_all_models_v6_slitlamp_cancer import extract_dense_pixel_features_48d
-            fvec = extract_dense_pixel_features_48d(img_bgr)
-        except Exception:
-            # Fallback inline extractor
-            fvec = np.zeros(48, dtype=np.float32)
+        fvec = extract_dense_pixel_features_48d(img_bgr)
     else:
         fvec = np.array(feature_vector_48d, dtype=np.float32)
 
