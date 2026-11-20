@@ -437,19 +437,35 @@ def predict_retina_disease(img_input, cnn_model=None, weights_loaded=False, mode
         severity = "Mild / Borderline — Monitor"
 
     estimated_cdr = biomarkers["Cup-to-Disc Ratio (CDR)"]
-    screenings = {
-        "Diabetic Retinopathy Status": "Elevated Hemorrhage/Exudate Risk" if (final_probs[3] > 0.35 or biomarkers["hemorrhage_score"] > 0.35) else "Clear (No Retinopathy)",
-        "Glaucoma Cup-to-Disc Ratio (CDR)": f"{estimated_cdr} ({'Elevated > 0.60' if estimated_cdr > 0.60 else 'Normal < 0.55'})",
-        "Cataract Lens Clarity (LOCS III)": "Cloudy / Opacity Detected" if (final_probs[1] > 0.35 or biomarkers["pupil_opacity"] > 0.45) else "Clear Optical Media",
-        "Macular / Foveal Integrity (AMD)": "Drusen / Lesion Indicators" if biomarkers["macular_drusen_score"] > 0.32 else "Normal Foveal Reflex",
-        "Scleral / Ocular Inflammation": "Hyperemia Detected" if biomarkers["vascular_redness"] > 0.58 else "Normal Vascular Tone",
-        "Bilirubin / Scleral Icterus Index": f"{biomarkers['yellow_index']} ({'Borderline Yellowing' if biomarkers['yellow_index'] > 0.55 else 'Normal'})"
-    }
-
-    display_biomarkers = {
-        k: v for k, v in biomarkers.items()
-        if not k.islower()
-    }
+    if modality == "ANTERIOR_WEBCAM_EYE":
+        screenings = {
+            "Cataract Lens Clarity (LOCS III)": "Cloudy / Lens Opacity Detected" if (final_probs[1] > 0.35 or biomarkers["pupil_opacity"] > 0.45) else "Clear Optical Media",
+            "Scleral / Ocular Inflammation": "Hyperemia Detected" if biomarkers["vascular_redness"] > 0.58 else "Normal Vascular Tone",
+            "Bilirubin / Scleral Icterus Index": f"{biomarkers['yellow_index']} ({'Borderline Yellowing' if biomarkers['yellow_index'] > 0.55 else 'Normal'})",
+            "Diabetic Retinopathy Status": "N/A: Posterior Dilated Fundus Camera Required",
+            "Glaucoma Cup-to-Disc Ratio (CDR)": "N/A: Posterior Optic Disc Imaging Required",
+            "Macular / Foveal Integrity (AMD)": "N/A: Macular SD-OCT / Fundus Scan Required"
+        }
+        display_biomarkers = {
+            "Pupil / Lens Opacity": biomarkers["Pupil / Lens Opacity"],
+            "Scleral / Ocular Redness": biomarkers["Vascular Redness Index"],
+            "Scleral Bilirubin Index": biomarkers["Scleral Bilirubin Index"],
+            "Optical Media Sharpness": biomarkers["Optical Media Sharpness"],
+            "Modality Notice": "Anterior Eye Visible (Posterior Retinal Exam Requires Dilated Fundus Camera)"
+        }
+    else:
+        screenings = {
+            "Diabetic Retinopathy Status": "Elevated Hemorrhage/Exudate Risk" if (final_probs[3] > 0.35 or biomarkers["hemorrhage_score"] > 0.35) else "Clear (No Retinopathy)",
+            "Glaucoma Cup-to-Disc Ratio (CDR)": f"{estimated_cdr} ({'Elevated > 0.60' if estimated_cdr > 0.60 else 'Normal < 0.55'})",
+            "Cataract Lens Clarity (LOCS III)": "Cloudy / Opacity Detected" if (final_probs[1] > 0.35 or biomarkers["pupil_opacity"] > 0.45) else "Clear Optical Media",
+            "Macular / Foveal Integrity (AMD)": "Drusen / Lesion Indicators" if biomarkers["macular_drusen_score"] > 0.32 else "Normal Foveal Reflex",
+            "Scleral / Ocular Inflammation": "Hyperemia Detected" if biomarkers["vascular_redness"] > 0.58 else "Normal Vascular Tone",
+            "Bilirubin / Scleral Icterus Index": f"{biomarkers['yellow_index']} ({'Borderline Yellowing' if biomarkers['yellow_index'] > 0.55 else 'Normal'})"
+        }
+        display_biomarkers = {
+            k: v for k, v in biomarkers.items()
+            if not k.islower()
+        }
 
     return {
         "diagnosis": predicted_disease,
