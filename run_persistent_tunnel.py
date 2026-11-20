@@ -4,8 +4,8 @@ import time
 import re
 import socket
 
-SCRATCH_DIR = r"C:\Users\ishit jain\.gemini\antigravity\scratch"
-DESKTOP_DIR = r"C:\Users\ishit jain\Desktop"
+SCRATCH_DIR = os.path.dirname(os.path.abspath(__file__))
+DESKTOP_DIR = os.path.join(os.path.expanduser("~"), "Desktop")
 url_file_path = os.path.join(DESKTOP_DIR, "Vision_AI_Live_Website.txt")
 
 def is_port_in_use(port):

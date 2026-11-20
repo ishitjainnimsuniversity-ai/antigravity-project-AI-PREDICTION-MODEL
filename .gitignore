@@ -1,15 +1,40 @@
+# ==========================================
+# SECRETS, ENVIRONMENT & CREDENTIALS
+# ==========================================
+.env*
+*.key
+*.dat
+*.token
+*.secret
+*.pem
+secrets.toml
+.streamlit/secrets.toml
+local_key.dat
+backup_keys.json
+
+# ==========================================
+# ACTUAL RAW DATASETS, METADATA & ANNOTATIONS
+# ==========================================
+slid_annotations.csv
+*.parquet
+ophthalmic_pipeline/datasets/metadata/
+ophthalmic_pipeline/datasets/EDDFS_dataset/datas/
+Skin_Dataset/
+data/
+*.dcm
+*.csv.gz
+
+# ==========================================
+# CACHE, ARTIFACTS & BINARIES
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
 *.pdf
 *.png
 *.keras
-Skin_Dataset/
-__pycache__/
-.ipynb_checkpoints/
 *.exe
 *.msi
 *.zip
 *.rar
-.streamlit/secrets.toml
-.env
-*.key
-*.dat
-secrets.toml

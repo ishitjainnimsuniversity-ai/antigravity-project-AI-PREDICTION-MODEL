@@ -35,7 +35,7 @@ logger = logging.getLogger("PipelineOrchestrator")
 def main():
     parser = argparse.ArgumentParser(description="Ophthalmic Dataset Ingestion & Preprocessing Suite")
     parser.add_argument("--root-dir", type=str, default=ROOT_DIR, help="Pipeline base directory")
-    parser.add_argument("--local-downloads", type=str, default=r"C:\Users\ishit jain\Downloads", help="Local download directory to ingest")
+    parser.add_argument("--local-downloads", type=str, default=os.path.join(os.path.expanduser("~"), "Downloads"), help="Local download directory to ingest")
     parser.add_argument("--skip-download", action="store_true", help="Skip remote download and use local cached files")
     args = parser.parse_args()
 

@@ -20,9 +20,9 @@ import torch
 import torch.nn as nn
 import pickle
 
-SCRATCH_DIR = r"C:\Users\ishit jain\.gemini\antigravity\scratch"
-REPO_DIR = os.path.join(SCRATCH_DIR, "streamlit_repo")
-PIPELINE_DIR = os.path.join(SCRATCH_DIR, "ophthalmic_pipeline")
+REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRATCH_DIR = os.path.dirname(REPO_DIR)
+PIPELINE_DIR = os.path.join(REPO_DIR, "ophthalmic_pipeline")
 
 sys.path.insert(0, SCRATCH_DIR)
 sys.path.insert(0, os.path.join(SCRATCH_DIR, "deception_detector"))

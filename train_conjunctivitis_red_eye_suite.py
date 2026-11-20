@@ -125,7 +125,7 @@ def load_dataset():
     X, y = [], []
     
     # 1. Real Uveitis & Deep Ciliary Flush Scans from archive.zip -> Class 3
-    z_arch = r"C:\Users\ishit jain\Downloads\archive.zip"
+    z_arch = os.path.join(os.path.expanduser("~"), "Downloads", "archive.zip")
     if os.path.exists(z_arch):
         with zipfile.ZipFile(z_arch, 'r') as z:
             for name in z.namelist():
@@ -162,7 +162,7 @@ def load_dataset():
                     y.append(cls)
 
     # 3. Diverse sample of Slit-Lamp Images
-    z_slit = r"C:\Users\ishit jain\Downloads\Original_Slit-lamp_Images.zip"
+    z_slit = os.path.join(os.path.expanduser("~"), "Downloads", "Original_Slit-lamp_Images.zip")
     if os.path.exists(z_slit):
         with zipfile.ZipFile(z_slit, 'r') as z:
             valid = [n for n in z.namelist() if not n.startswith('__MACOSX') and not os.path.basename(n).startswith('._') and n.lower().endswith(('.png', '.jpg'))]
@@ -255,7 +255,7 @@ def run_training():
         }
     }
 
-    save_dir = r"C:\Users\ishit jain\.gemini\antigravity\scratch\deception_detector"
+    save_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deception_detector")
     out_path = os.path.join(save_dir, "conjunctivitis_red_eye_suite.pkl")
     with open(out_path, "wb") as f:
         pickle.dump(suite, f)

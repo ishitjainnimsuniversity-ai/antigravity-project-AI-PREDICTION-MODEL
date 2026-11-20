@@ -27,11 +27,11 @@ OCULAR_ONCOLOGY_CLASSES = [
 _ONCOLOGY_PKG = None
 
 def get_oncology_paths():
+    cur = os.path.dirname(os.path.abspath(__file__))
     base_dirs = [
-        os.path.dirname(__file__),
-        os.path.join(os.path.dirname(__file__), "deception_detector"),
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\deception_detector",
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\streamlit_repo\deception_detector"
+        cur,
+        os.path.join(cur, "deception_detector"),
+        os.path.join(os.path.dirname(cur), "deception_detector"),
     ]
     for d in base_dirs:
         w_path = os.path.join(d, "ocular_oncology_weights.pkl")

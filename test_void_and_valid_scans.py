@@ -8,7 +8,8 @@ try:
 except Exception:
     mp = None
 
-sys.path.insert(0, r"C:\Users\ishit jain\.gemini\antigravity\scratch")
+REPO_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, REPO_DIR)
 import retinal_xray_oct_engine as rx_engine
 from eye_hd_quality_gate import classify_ocular_modality, EyeQualityGate
 
@@ -24,7 +25,8 @@ print("Black frame modality classification:", mod)
 assert mod == "INVALID_EMPTY_FRAME", f"Expected INVALID_EMPTY_FRAME, got {mod}"
 
 # 2. Test analyze_eye_scan on Black Frame vs Valid Fundus
-with open(r"C:\Users\ishit jain\.gemini\antigravity\scratch\streamlit_app.py", "r", encoding="utf-8") as f:
+st_app_path = os.path.join(REPO_DIR, "streamlit_app.py")
+with open(st_app_path, "r", encoding="utf-8") as f:
     st_code = f.read()
 
 import ast
@@ -50,7 +52,7 @@ def t(text, lang="en"):
 
 exec_globals = {
     "__name__": "__test__",
-    "__file__": r"C:\Users\ishit jain\.gemini\antigravity\scratch\streamlit_app.py",
+    "__file__": st_app_path,
     "np": np,
     "cv2": cv2,
     "mp": mp,

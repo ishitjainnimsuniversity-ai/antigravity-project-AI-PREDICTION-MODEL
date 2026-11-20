@@ -93,13 +93,13 @@ DATASET_REGISTRY = {
     },
     "SLID": {
         "title": "SLID: Slit-Lamp Image Dataset (Anterior Eye & Ocular Oncology)",
-        "local_path": r"C:\Users\ishit jain\Downloads\Original_Slit-lamp_Images.zip",
+        "local_path": os.path.join(os.path.expanduser("~"), "Downloads", "Original_Slit-lamp_Images.zip"),
         "type": "local_archive",
         "task": ["cataract", "ocular_oncology", "normal"]
     },
     "EyeDiseaseImageDataset": {
         "title": "Eye Disease Image Dataset (Multi-Cohort)",
-        "local_path": r"C:\Users\ishit jain\Downloads\Eye Disease Image Dataset.zip",
+        "local_path": os.path.join(os.path.expanduser("~"), "Downloads", "Eye Disease Image Dataset.zip"),
         "type": "local_archive",
         "task": ["glaucoma", "diabetic_retinopathy", "cataract", "normal"]
     }

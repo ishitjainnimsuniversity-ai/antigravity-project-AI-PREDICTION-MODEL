@@ -2336,7 +2336,7 @@ import importlib as _importlib
 _APP_DIR = os.path.dirname(os.path.abspath(__file__))
 _DECEPTION_DIR = os.path.join(_APP_DIR, "deception_detector")
 if not os.path.isdir(_DECEPTION_DIR):
-    _DECEPTION_DIR = r"c:\Users\ishit jain\.gemini\antigravity\scratch\deception_detector"
+    _DECEPTION_DIR = os.path.join(os.path.dirname(_APP_DIR), "deception_detector")
 for _p in [_APP_DIR, _DECEPTION_DIR]:
     if os.path.isdir(_p) and _p not in _sys.path:
         _sys.path.insert(0, _p)

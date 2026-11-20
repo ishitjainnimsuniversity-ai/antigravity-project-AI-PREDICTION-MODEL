@@ -53,8 +53,6 @@ def discover_available_keys():
         os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml"),
         os.path.join(os.path.dirname(__file__), "secrets.toml"),
         os.path.join(os.path.dirname(__file__), "backup_keys.json"),
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\local_key.dat",
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\.streamlit\secrets.toml"
     ]
 
     for p in possible_files:
@@ -100,9 +98,7 @@ def save_key_to_local_store(new_key):
 
     targets = [
         os.path.join(os.path.dirname(__file__), "local_key.dat"),
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\local_key.dat",
         os.path.join(os.path.dirname(__file__), ".streamlit", "secrets.toml"),
-        r"C:\Users\ishit jain\.gemini\antigravity\scratch\.streamlit\secrets.toml"
     ]
 
     for t in targets:

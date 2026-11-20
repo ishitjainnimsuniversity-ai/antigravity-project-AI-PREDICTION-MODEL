@@ -281,8 +281,8 @@
         "ece": 0.2979
       }
     },
-    "confusion_matrix_plot": "C:\\Users\\ishit jain\\.gemini\\antigravity\\scratch\\deception_detector\\validation_artifacts\\confusion_matrix_ophthalmology.png",
-    "roc_curves_plot": "C:\\Users\\ishit jain\\.gemini\\antigravity\\scratch\\deception_detector\\validation_artifacts\\roc_curves_ophthalmology.png"
+    "confusion_matrix_plot": "deception_detector\\validation_artifacts\\confusion_matrix_ophthalmology.png",
+    "roc_curves_plot": "deception_detector\\validation_artifacts\\roc_curves_ophthalmology.png"
   },
   "dermatology_dataset": {
     "primary_cohort": "HAM10000 / DermaMNIST Real Clinical Dermoscopy Cohort (n=700 development, n=300 external test)",
@@ -587,8 +587,8 @@
         "ece": 0.0792
       }
     },
-    "confusion_matrix_plot": "C:\\Users\\ishit jain\\.gemini\\antigravity\\scratch\\deception_detector\\validation_artifacts\\confusion_matrix_dermatology.png",
-    "roc_curves_plot": "C:\\Users\\ishit jain\\.gemini\\antigravity\\scratch\\deception_detector\\validation_artifacts\\roc_curves_dermatology.png"
+    "confusion_matrix_plot": "deception_detector\\validation_artifacts\\confusion_matrix_dermatology.png",
+    "roc_curves_plot": "deception_detector\\validation_artifacts\\roc_curves_dermatology.png"
   },
-  "calibration_plot": "C:\\Users\\ishit jain\\.gemini\\antigravity\\scratch\\deception_detector\\validation_artifacts\\calibration_curves.png"
+  "calibration_plot": "deception_detector\\validation_artifacts\\calibration_curves.png"
 }

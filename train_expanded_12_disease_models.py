@@ -27,7 +27,7 @@ from sklearn.metrics import roc_auc_score, cohen_kappa_score, accuracy_score, re
 from sklearn.model_selection import StratifiedKFold
 from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier, HistGradientBoostingClassifier
 
-PIPELINE_ROOT = r"C:\Users\ishit jain\.gemini\antigravity\scratch\ophthalmic_pipeline"
+PIPELINE_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ophthalmic_pipeline")
 sys.path.insert(0, os.path.join(PIPELINE_ROOT, "src"))
 
 from models.classification import build_retinal_classifier
