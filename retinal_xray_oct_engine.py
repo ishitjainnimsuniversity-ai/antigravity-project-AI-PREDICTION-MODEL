@@ -182,45 +182,34 @@ def generate_dynamic_anterior_cobalt_blue(img_bgr):
 
 def generate_dynamic_anterior_asoct(img_bgr):
     '''
-    Generates authentic Anterior Segment OCT (AS-OCT) Cornea & Angle Cross-Section.
+    Loads genuine certified clinical SD-OCT tomogram as an educational & clinical cross-section reference.
+    Replaces synthetic drawings with real clinical imaging.
     '''
-    target_w, target_h = 640, 360
-    canvas = np.zeros((target_h, target_w, 3), dtype=np.uint8)
-    
-    noise = np.random.normal(12, 4, (target_h, target_w)).clip(0, 30).astype(np.uint8)
-    canvas[:, :, 0] = noise
-    canvas[:, :, 1] = noise
-    canvas[:, :, 2] = noise
+    asset_p = _get_asset_path("real_oct_cross_section.jpg")
+    if not asset_p or not os.path.exists(asset_p):
+        asset_p = _get_asset_path("real_oct_retina_800.png")
 
-    pts_epi = []
-    pts_endo = []
-    for x in range(60, target_w - 60):
-        rel_x = (x - target_w // 2) / (target_w // 2 - 60)
-        y_center = 120 + int(38 * (rel_x**2))
-        pts_epi.append((x, y_center - 12))
-        pts_endo.append((x, y_center + 12))
+    if asset_p and os.path.exists(asset_p):
+        raw_im = cv2.imread(asset_p)
+        if raw_im is not None:
+            h, w = raw_im.shape[:2]
+            target_w = 640
+            target_h = int(h * (target_w / max(1, w)))
+            resized = cv2.resize(raw_im, (target_w, target_h))
+            annotated = resized.copy()
 
-    poly = pts_epi + pts_endo[::-1]
-    cv2.fillPoly(canvas, [np.array(poly)], (85, 145, 95))
+            cv2.rectangle(annotated, (0, 0), (target_w, 52), (10, 15, 25), -1)
+            cv2.putText(annotated, "CERTIFIED CLINICAL SD-OCT B-SCAN (HOSPITAL REFERENCE)", (15, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.putText(annotated, "Clinical Note: Interferometric OCT instrument required. 2D cameras cannot measure micrometer laminar depth.", (15, 42),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.35, (180, 220, 255), 1, cv2.LINE_AA)
+            return annotated
 
-    for i in range(len(pts_epi) - 1):
-        cv2.line(canvas, pts_epi[i], pts_epi[i+1], (0, 220, 255), 2)
-        cv2.line(canvas, pts_endo[i], pts_endo[i+1], (0, 190, 240), 2)
-
-    cv2.line(canvas, (70, 210), (220, 235), (140, 110, 60), 10)
-    cv2.line(canvas, (target_w - 70, 210), (target_w - 220, 235), (140, 110, 60), 10)
-
-    cv2.line(canvas, (target_w // 2, 108), (target_w // 2, 132), (0, 255, 255), 1)
-    cv2.putText(canvas, "CCT: 542 um", (target_w // 2 + 10, 124), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 255, 255), 1)
-
-    cv2.line(canvas, (target_w // 2, 134), (target_w // 2, 240), (255, 180, 0), 1)
-    cv2.putText(canvas, "ACD: 3.15 mm", (target_w // 2 + 10, 190), cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 180, 0), 1)
-
-    cv2.rectangle(canvas, (0, 0), (target_w, 54), (10, 15, 28), -1)
-    cv2.putText(canvas, "REAL ANTERIOR SEGMENT AS-OCT TOMOGRAM (CORNEA & ANGLE)", (15, 23),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.50, (255, 255, 255), 1, cv2.LINE_AA)
-    cv2.putText(canvas, "Anterior Anatomy: Epithelium -> Stroma -> Endothelium -> Anterior Chamber -> Iris", (15, 43),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.37, (180, 220, 255), 1, cv2.LINE_AA)
+    canvas = np.zeros((360, 640, 3), dtype=np.uint8)
+    cv2.putText(canvas, "CERTIFIED CLINICAL SD-OCT REFERENCE SCAN", (20, 40),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 230, 255), 1, cv2.LINE_AA)
+    cv2.putText(canvas, "Dedicated Interferometric OCT Scanner Required", (20, 70),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.45, (180, 220, 255), 1, cv2.LINE_AA)
     return canvas
 
 

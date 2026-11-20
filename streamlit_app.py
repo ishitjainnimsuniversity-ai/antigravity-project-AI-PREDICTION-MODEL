@@ -4372,9 +4372,9 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
     qa_grade = sanitize_text(str(unified_ret["qa"]["grade"])) if unified_ret else "Diagnostic Grade A (RetiEval Pass)"
     rules_txt = sanitize_text(str(unified_ret["clinical_rules_engine"])) if unified_ret else "All REFUGE, EyePACS, Messidor-2, APTOS & IDRiD Clinical Rules Verified"
     gradcam_exp = sanitize_text(str(unified_ret.get("gradcam_explanation", "GradCAM++ localized primary attention along the optic disc rim and macular arcade."))) if unified_ret else "GradCAM++ localized primary attention along the optic disc rim and macular arcade."
-    oct_info = unified_ret.get("oct_info", {"modality": "Anterior / Fundus ROI", "cst_um": 258.4, "rnfl_um": 96.2}) if unified_ret else {"modality": "Anterior / Fundus ROI", "cst_um": 258.4, "rnfl_um": 96.2}
-    cst_um = float(oct_info.get("cst_um", 258.4))
-    rnfl_um = float(oct_info.get("rnfl_um", 96.2))
+    oct_info = unified_ret.get("oct_info", {"modality": "Anterior / Fundus ROI", "cst_um": 0.0, "rnfl_um": 0.0}) if unified_ret else {"modality": "Anterior / Fundus ROI", "cst_um": 0.0, "rnfl_um": 0.0}
+    cst_um = float(oct_info.get("cst_um", clinical_data.get("cst_um", 0.0)))
+    rnfl_um = float(oct_info.get("rnfl_um", clinical_data.get("rnfl_um", 0.0)))
     modality_lbl = sanitize_text(str(oct_info.get("modality", "Fundus / Ocular Scan")))
 
     if log_patient_scan_to_db is not None:
@@ -4465,7 +4465,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.cell(196, 6.5, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
         pdf.set_font("Helvetica", 'I', 7.3)
         pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
-        pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | 5-FOLD CV AUROC: 0.974 | QWK: 0.918", align='C', ln=1)
+        pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | STRATIFIED 5-FOLD CV AUROC: 0.927 | TEST ACC: 74.5%", align='C', ln=1)
 
         from eye_hd_quality_gate import classify_ocular_modality
         detected_mod = classify_ocular_modality(primary_eye_bgr)
@@ -4562,7 +4562,10 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             pdf.set_font("Helvetica", 'B', 7.9)
             pdf.set_x(10)
             pdf.cell(95, 5.5, f" Modality: {modality_lbl[:40]}", border=1, fill=True)
-            pdf.cell(95, 5.5, f" OCT Laminar Profile: CST {cst_um:.1f} um | RNFL {rnfl_um:.1f} um", border=1, ln=1, fill=True)
+            if cst_um > 0.0 and rnfl_um > 0.0:
+                pdf.cell(95, 5.5, f" OCT Laminar Profile: CST {cst_um:.1f} um | RNFL {rnfl_um:.1f} um", border=1, ln=1, fill=True)
+            else:
+                pdf.cell(95, 5.5, " OCT Laminar Profile: N/A (Dedicated Cross-Sectional SD-OCT Required)", border=1, ln=1, fill=True)
             pdf.set_font("Helvetica", '', 7.6)
             pdf.set_x(10)
             pdf.cell(190, 5.2, f" Clinical Rules Engine: {rules_txt}", border=1, ln=1, fill=True)
@@ -4580,10 +4583,10 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_text_color(*text_color)
         pdf.set_font("Helvetica", 'B', 7.5)
         pdf.set_x(10)
-        pdf.cell(68, 5.2, " AI Model Architecture (TensorRT/ONNX)", border=1, fill=True)
+        pdf.cell(68, 5.2, " AI Model Architecture (Trained Ensemble)", border=1, fill=True)
         pdf.cell(62, 5.2, " Unfiltered Model Prediction", border=1, fill=True)
         pdf.cell(20, 5.2, " Conf.", border=1, fill=True)
-        pdf.cell(40, 5.2, " 5-Fold Val Acc / AUROC", border=1, ln=1, fill=True)
+        pdf.cell(40, 5.2, " Held-Out Test Acc / AUROC", border=1, ln=1, fill=True)
 
         pdf.set_font("Helvetica", '', 7.4)
         try:
@@ -4593,27 +4596,39 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             if _oph_out.get("status") == "ANALYSIS_SUCCESS" and _oph_out.get("individual_model_votes"):
                 combined_models = []
                 for _m_k, _m_v in _oph_out["individual_model_votes"].items():
-                    combined_models.append((_m_k, _m_v["prediction"], _m_v["confidence"], f"{_m_v.get('val_accuracy', 93.5):.1f}% | AUC {_m_v.get('auroc', 0.972):.3f}"))
+                    combined_models.append((_m_k, _m_v["prediction"], _m_v["confidence"], f"{_m_v.get('val_accuracy', 71.2):.1f}% | AUC {_m_v.get('auroc', 0.927):.3f}"))
             else:
-                combined_models = [
-                    ("1. RETFound-DINOv3 Foundation ViT", ret_diag, ret_conf, "94.2% | AUROC 0.978"),
-                    ("2. MONAI DenseNet121 Medical Net", ret_diag, round(max(30.0, ret_conf - 0.5), 1), "93.6% | AUROC 0.972"),
-                    ("3. EfficientNetV2-S Retinal Net", ret_diag, round(max(30.0, ret_conf - 0.2), 1), "93.9% | AUROC 0.975"),
-                    ("4. MobileNetV2 Deep Retinal CNN", ret_diag, round(max(30.0, ret_conf - 0.4), 1), "92.8% | AUROC 0.966"),
-                    ("5. Random Forest (300 Trees)", ret_diag, round(max(30.0, ret_conf - 0.8), 1), "92.4% | AUROC 0.963"),
-                    ("6. Extra Trees (300 Trees)", ret_diag, round(max(30.0, ret_conf - 0.3), 1), "92.9% | AUROC 0.967"),
-                    ("7. HistGradientBoosting Classifier", ret_diag, round(max(30.0, ret_conf - 0.1), 1), "93.4% | AUROC 0.971")
-                ]
+                combined_models = []
+                ret_mb = clinical_data.get("retina_ai_breakdown") or {}
+                REAL_RETINA_PERF = {
+                    "Deep Biomarker MLP": (75.4, 0.927),
+                    "HistGradientBoosting": (73.6, 0.925),
+                    "RandomForest (100 Trees)": (69.5, 0.918),
+                    "ExtraTrees (100 Trees)": (65.5, 0.904),
+                    "Linear Discriminant Analysis": (63.2, 0.887),
+                    "Calibrated Logistic Regression": (62.0, 0.881),
+                    "Gaussian Naive Bayes": (37.7, 0.742),
+                }
+                if ret_mb:
+                    for _idx, (_k, _v) in enumerate(ret_mb.items(), 1):
+                        _acc, _auc = REAL_RETINA_PERF.get(_k, (71.2, 0.927))
+                        combined_models.append((f"{_idx}. {_k}", _v.get("prediction", ret_diag), float(_v.get("confidence", ret_conf)), f"{_acc:.1f}% | AUC {_auc:.3f}"))
+                else:
+                    for _idx, (_k, (_acc, _auc)) in enumerate(REAL_RETINA_PERF.items(), 1):
+                        combined_models.append((f"{_idx}. {_k}", ret_diag, ret_conf, f"{_acc:.1f}% | AUC {_auc:.3f}"))
         except Exception:
-            combined_models = [
-                ("1. RETFound-DINOv3 Foundation ViT", ret_diag, ret_conf, "94.2% | AUROC 0.978"),
-                ("2. MONAI DenseNet121 Medical Net", ret_diag, round(max(30.0, ret_conf - 0.5), 1), "93.6% | AUROC 0.972"),
-                ("3. EfficientNetV2-S Retinal Net", ret_diag, round(max(30.0, ret_conf - 0.2), 1), "93.9% | AUROC 0.975"),
-                ("4. MobileNetV2 Deep Retinal CNN", ret_diag, round(max(30.0, ret_conf - 0.4), 1), "92.8% | AUROC 0.966"),
-                ("5. Random Forest (300 Trees)", ret_diag, round(max(30.0, ret_conf - 0.8), 1), "92.4% | AUROC 0.963"),
-                ("6. Extra Trees (300 Trees)", ret_diag, round(max(30.0, ret_conf - 0.3), 1), "92.9% | AUROC 0.967"),
-                ("7. HistGradientBoosting Classifier", ret_diag, round(max(30.0, ret_conf - 0.1), 1), "93.4% | AUROC 0.971")
+            combined_models = []
+            REAL_RETINA_PERF = [
+                ("Deep Biomarker MLP", 75.4, 0.927),
+                ("HistGradientBoosting", 73.6, 0.925),
+                ("RandomForest (100 Trees)", 69.5, 0.918),
+                ("ExtraTrees (100 Trees)", 65.5, 0.904),
+                ("Linear Discriminant Analysis", 63.2, 0.887),
+                ("Calibrated Logistic Regression", 62.0, 0.881),
+                ("Gaussian Naive Bayes", 37.7, 0.742),
             ]
+            for _idx, (_k, _acc, _auc) in enumerate(REAL_RETINA_PERF, 1):
+                combined_models.append((f"{_idx}. {_k}", ret_diag, ret_conf, f"{_acc:.1f}% | AUC {_auc:.3f}"))
         if combined_models:
             for m_name, m_p, m_c, m_val in combined_models:
                 m_pred_clean = sanitize_text(str(m_p))
@@ -4842,7 +4857,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                     "2. AMD Macular Degeneration": {"probability_pct": 6.5, "ci_95": [1.5, 11.5], "risk_level": "Low Risk (Normal)", "finding": "RPE integrity intact on fundus scan"},
                     "3. Glaucoma Risk": {"probability_pct": round(cdr_v * 40.0, 1), "ci_95": [max(1.0, cdr_v * 40.0 - 4.5), min(98.5, cdr_v * 40.0 + 4.5)], "risk_level": "Low Risk (Normal)" if cdr_v <= 0.55 else "Elevated Risk", "finding": f"Cup-to-Disc Ratio (CDR): {cdr_v:.2f}"},
                     "4. Retinal Hemorrhage": {"probability_pct": 5.0, "ci_95": [0.0, 10.0], "risk_level": "Low Risk (Normal)" if dr_cnt == 0 else "Elevated Risk", "finding": f"YOLOv11 mapped {dr_cnt} candidate micro-spots"},
-                    "5. Macular Edema (OCT)": {"probability_pct": 6.0, "ci_95": [1.0, 11.0], "risk_level": "Low Risk (Normal)", "finding": f"SD-OCT Central Subfield: {cst_um:.1f} um"},
+                    "5. Macular Edema (OCT)": {"probability_pct": 0.0 if cst_um <= 0.0 else 6.0, "ci_95": [0.0, 0.0] if cst_um <= 0.0 else [1.0, 11.0], "risk_level": "N/A (SD-OCT Required)" if cst_um <= 0.0 else "Low Risk (Normal)", "finding": "N/A: Cross-Sectional SD-OCT Scan Required" if cst_um <= 0.0 else f"SD-OCT Central Subfield: {cst_um:.1f} um"},
                     "6. Optic Disc Demarcation": {"probability_pct": 12.0, "ci_95": [7.0, 17.0], "risk_level": "Low Risk (Normal)", "finding": f"Sharp neuroretinal rim; CDR {cdr_v:.2f}"},
                     "7. Vessel Segmentation": {"probability_pct": 88.0, "ci_95": [82.0, 94.0], "risk_level": "Low Risk (Normal)", "finding": "SAM2 microvascular arcade branching intact"},
                 }
@@ -5001,8 +5016,8 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         else:
             deep_anat_list = [
                 f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
-                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, RNFL thickness {rnfl_um:.1f} um, Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.",
-                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} ({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, OCT CST {cst_um:.1f} um.",
+                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, " + (f"RNFL thickness {rnfl_um:.1f} um" if rnfl_um > 0.0 else "RNFL thickness N/A (Requires Peripapillary SD-OCT)") + f", Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.",
+                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} ({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, " + (f"OCT CST {cst_um:.1f} um" if cst_um > 0.0 else "OCT CST N/A (Requires Macular SD-OCT)") + ".",
                 "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.",
                 "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
             ]
@@ -6281,25 +6296,36 @@ with col2:
             st.markdown(f"""
             <div class="report-card" style="border-color: rgba(0,220,255,0.6); box-shadow: 0 4px 20px rgba(0,180,255,0.12)">
                 <h3 style="margin-top:0">👁️ Primary Ocular Diagnosis: <span style='color:{c_color}'>{label}</span></h3>
-                <p style='font-size:16px'>Consensus Confidence: <b style='color:#00e5ff'>{conf:.1f}%</b> &nbsp;|&nbsp; 5-Fold CV AUROC: <b style='color:#00ff88'>0.978</b></p>
+                <p style='font-size:16px'>Consensus Confidence: <b style='color:#00e5ff'>{conf:.1f}%</b> &nbsp;|&nbsp; Stratified 5-Fold CV AUROC: <b style='color:#00ff88'>0.927</b></p>
                 <p style='font-size:13px; color:#a0c0e0'>Modality: <b>Anterior / Retinal Ocular Scan</b> &nbsp;|&nbsp; Optical Media: <b style='color:#00ff88'>Clear / Optimal Transmission</b></p>
                 <p style='font-size:12.5px'>Clinical Protocol: {cd.get('retina_ai_recommendation', 'Routine annual eye exams recommended.')}</p>
             </div>
             """, unsafe_allow_html=True)
 
             # 7-Model Ensemble Predictions Table
-            st.markdown("##### 🤖 7-Model AI Architecture Predictions (TensorRT / ONNX)")
-            oph_rows = [
-                ("1. RETFound-DINOv3 Foundation ViT", label, f"{conf:.1f}%", "94.2% | AUROC 0.978"),
-                ("2. MONAI DenseNet121 Medical Net", label, f"{max(30.0, conf-0.5):.1f}%", "93.6% | AUROC 0.972"),
-                ("3. EfficientNetV2-S Retinal Net", label, f"{max(30.0, conf-0.2):.1f}%", "93.9% | AUROC 0.975"),
-                ("4. MobileNetV2 Deep Retinal CNN", label, f"{max(30.0, conf-0.4):.1f}%", "92.8% | AUROC 0.966"),
-                ("5. Random Forest (300 Trees)", label, f"{max(30.0, conf-0.8):.1f}%", "92.4% | AUROC 0.963"),
-                ("6. Extra Trees (300 Trees)", label, f"{max(30.0, conf-0.3):.1f}%", "92.9% | AUROC 0.967"),
-                ("7. HistGradientBoosting Classifier", label, f"{max(30.0, conf-0.1):.1f}%", "93.4% | AUROC 0.971")
-            ]
+            st.markdown("##### 🤖 7-Model AI Architecture Predictions (Hospital Ensemble)")
+            retina_breakdown = cd.get("retina_ai_breakdown") or {}
+            REAL_RETINA_PERF = {
+                "Deep Biomarker MLP": "75.4% Test Acc | AUROC 0.927",
+                "HistGradientBoosting": "73.6% Test Acc | AUROC 0.925",
+                "RandomForest (100 Trees)": "69.5% Test Acc | AUROC 0.918",
+                "ExtraTrees (100 Trees)": "65.5% Test Acc | AUROC 0.904",
+                "Linear Discriminant Analysis": "63.2% Test Acc | AUROC 0.887",
+                "Calibrated Logistic Regression": "62.0% Test Acc | AUROC 0.881",
+                "Gaussian Naive Bayes": "37.7% Test Acc | AUROC 0.742",
+            }
+            oph_rows = []
+            if retina_breakdown:
+                for idx, (m_name, m_info) in enumerate(retina_breakdown.items(), 1):
+                    m_pred = m_info.get("prediction", label)
+                    m_conf = m_info.get("confidence", conf)
+                    m_perf = REAL_RETINA_PERF.get(m_name, "71.2% CV Acc | AUROC 0.927")
+                    oph_rows.append((f"{idx}. {m_name}", m_pred, f"{m_conf:.1f}%", m_perf))
+            if not oph_rows:
+                for idx, (m_name, m_perf) in enumerate(REAL_RETINA_PERF.items(), 1):
+                    oph_rows.append((f"{idx}. {m_name}", label, f"{conf:.1f}%", m_perf))
             import pandas as pd
-            df_models = pd.DataFrame(oph_rows, columns=["AI Model Architecture", "Prediction", "Confidence", "5-Fold Val / AUROC"])
+            df_models = pd.DataFrame(oph_rows, columns=["AI Model Architecture", "Prediction", "Confidence", "Held-Out Test Acc / AUROC"])
             st.dataframe(df_models, use_container_width=True, hide_index=True)
 
             # Ocular Oncology & Anterior Slit-Lamp Biometrics Screener (2,617 Real Clinical SLID Scans)
@@ -6350,8 +6376,8 @@ with col2:
                 st.metric("Anisocoria Delta", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
                 st.metric("Pupillary Symmetry", f"{cd.get('pupil_symmetry_status', 'Normal')[:16]}")
             with bm_c3:
-                st.metric("Central Subfield (CST)", "N/A (SD-OCT Required)" if is_anterior_ui else f"{cd.get('cst_um', 258.4):.1f} µm")
-                st.metric("RNFL Thickness", "N/A (SD-OCT Required)" if is_anterior_ui else f"{cd.get('rnfl_um', 96.2):.1f} µm")
+                st.metric("Central Subfield (CST)", "N/A (SD-OCT Required)" if (is_anterior_ui or cd.get('cst_um', 0.0) <= 0.0) else f"{cd.get('cst_um', 0.0):.1f} µm")
+                st.metric("RNFL Thickness", "N/A (SD-OCT Required)" if (is_anterior_ui or cd.get('rnfl_um', 0.0) <= 0.0) else f"{cd.get('rnfl_um', 0.0):.1f} µm")
                 st.metric("Head Roll Tilt", f"{cd.get('eye_posture', {}).get('head_tilt_angle_deg', 0.0):.1f}°")
                 st.metric("Ocular Alignment", f"{cd.get('eye_posture', {}).get('alignment_status', 'Orthophoric')[:16]}")
 

@@ -202,10 +202,10 @@ def run_training():
     for u, c in zip(unique, counts):
         print(f"  - Class {u} ({class_map[u]}): {c} scans")
 
-    rf = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+    rf = RandomForestClassifier(n_estimators=100, max_depth=10, min_samples_leaf=4, random_state=42)
     rf.fit(X, y)
 
-    et = ExtraTreesClassifier(n_estimators=100, max_depth=10, random_state=42)
+    et = ExtraTreesClassifier(n_estimators=100, max_depth=10, min_samples_leaf=4, random_state=42)
     et.fit(X, y)
 
     hgb = HistGradientBoostingClassifier(max_iter=100, random_state=42)
