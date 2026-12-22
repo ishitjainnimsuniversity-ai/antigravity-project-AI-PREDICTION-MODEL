@@ -8178,11 +8178,11 @@ if 'diagnosis' in st.session_state:
             st.markdown("#### 🎯 Trained Ensemble Agreement & Spatial Contrast Maps")
             t_vis1, t_vis2, t_vis3 = st.columns(3)
             with t_vis1:
-                st.image(t_s_res['retfound']['retfound_overlay_rgb'], caption=f"1. Green-Channel Contrast Entropy ({t_s_res['retfound']['topological_entropy']} nats)", use_container_width=True)
+                st.image(t_s_res['retfound']['retfound_overlay_rgb'], caption=f"1. Eye-Masked Contrast Attention ({float(t_s_res['retfound']['topological_entropy']):.2f} nats)", use_container_width=True)
             with t_vis2:
-                st.image(t_s_res['medsam']['medsam_overlay_rgb'], caption=f"2. Otsu Illuminated ROI ({t_s_res['medsam']['target_area_pct']}% area)", use_container_width=True)
+                st.image(t_s_res['medsam']['medsam_overlay_rgb'], caption=f"2. {t_s_res['medsam'].get('clinical_structure', 'Neural Ocular Segmentation')}", use_container_width=True)
             with t_vis3:
-                st.image(t_s_res['monai']['monai_cam_overlay_rgb'], caption="3. CIELAB Luminance Deviation Map", use_container_width=True)
+                st.image(t_s_res['monai']['monai_cam_overlay_rgb'], caption=f"3. {t_s_res['monai'].get('architecture', 'Ocular-Masked Luminance Map')}", use_container_width=True)
             with st.expander("📋 View Modality-Grounded Clinical Synthesis Dossier", expanded=True):
                 st.markdown(t_s_res['qwen_vl']['clinical_dossier_markdown'])
 
