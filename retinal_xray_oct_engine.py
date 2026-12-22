@@ -173,10 +173,10 @@ def generate_dynamic_anterior_cobalt_blue(img_bgr):
 
     # Professional Hospital Overlay Banner
     cv2.rectangle(final, (0, 0), (target_w, 54), (8, 12, 32), -1)
-    cv2.putText(final, "SLIT-LAMP COBALT BLUE (488nm) CORNEAL & TEAR-FILM EXAM", (15, 23),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 255, 140), 1, cv2.LINE_AA)
-    cv2.putText(final, "Excitation: 488nm | Emission: 520nm Fluorescein | Epithelial Integrity & TBUT", (15, 43),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.37, (180, 215, 255), 1, cv2.LINE_AA)
+    cv2.putText(final, "DIGITAL COBALT-BLUE (488nm) CORNEAL CONTRAST FILTER", (15, 23),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 255, 140), 1, cv2.LINE_AA)
+    cv2.putText(final, "Digital Spectral Filter (No Dye Applied) | Surface Edge & Tear-Line Contrast", (15, 43),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.36, (180, 215, 255), 1, cv2.LINE_AA)
     return final
 
 
@@ -254,10 +254,10 @@ def generate_dynamic_fundus_ffa(img_bgr):
     canvas = cv2.cvtColor(sharp_v, cv2.COLOR_GRAY2BGR)
 
     cv2.rectangle(canvas, (0, 0), (target_w, 54), (10, 15, 25), -1)
-    cv2.putText(canvas, "REAL CLINICAL FLUORESCEIN ANGIOGRAM (FFA)", (15, 24),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.54, (0, 230, 255), 1, cv2.LINE_AA)
-    cv2.putText(canvas, "Dynamic Fluorescein Dye Transit & Microvascular Perfusion", (15, 45),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.38, (200, 220, 245), 1, cv2.LINE_AA)
+    cv2.putText(canvas, "GREEN-CHANNEL MICROVASCULAR CONTRAST MAP (PATIENT FUNDUS)", (15, 24),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.46, (0, 230, 255), 1, cv2.LINE_AA)
+    cv2.putText(canvas, "Optical Vessel Enhancement (Non-Invasive - No IV Fluorescein Dye Injected)", (15, 45),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.35, (200, 220, 245), 1, cv2.LINE_AA)
     return canvas
 
 
@@ -289,10 +289,10 @@ def get_real_clinical_ffa_scan(img_input=None) -> Image.Image:
             h, w = raw_im.shape[:2]
             annotated = raw_im.copy()
             cv2.rectangle(annotated, (0, 0), (w, 55), (10, 15, 25), -1)
-            cv2.putText(annotated, "REAL CLINICAL FLUORESCEIN ANGIOGRAM (FFA)", (15, 24),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.58, (0, 230, 255), 1, cv2.LINE_AA)
-            cv2.putText(annotated, "Modality: Sodium Fluorescein Angiography (Hospital Gold Standard)", (15, 45),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.40, (200, 220, 245), 1, cv2.LINE_AA)
+            cv2.putText(annotated, "HOSPITAL REFERENCE FLUORESCEIN ANGIOGRAM (EDUCATIONAL)", (15, 24),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.50, (0, 230, 255), 1, cv2.LINE_AA)
+            cv2.putText(annotated, "Reference Benchmark Image (Not Acquired From Patient Camera)", (15, 45),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, (200, 220, 245), 1, cv2.LINE_AA)
             return Image.fromarray(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB))
 
     canvas = np.zeros((480, 640, 3), dtype=np.uint8)
@@ -336,10 +336,10 @@ def get_real_clinical_oct_bscan(diagnosis: str = "Healthy Retina / Normal Eye",
             annotated = resized.copy()
 
             cv2.rectangle(annotated, (0, 0), (target_w, 52), (10, 15, 25), -1)
-            cv2.putText(annotated, "REAL CLINICAL SD-OCT B-SCAN (ZEISS/HEIDELBERG)", (15, 22),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.54, (255, 255, 255), 1, cv2.LINE_AA)
-            cv2.putText(annotated, "10-Layer Anatomy: ILM -> RNFL -> GCL -> IPL -> INL -> OPL -> ONL -> IS/OS -> RPE", (15, 42),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.38, (180, 220, 255), 1, cv2.LINE_AA)
+            cv2.putText(annotated, "HOSPITAL REFERENCE SD-OCT B-SCAN (EDUCATIONAL COMPARISON)", (15, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.47, (255, 255, 255), 1, cv2.LINE_AA)
+            cv2.putText(annotated, "Reference Scan (Dedicated Interferometric OCT Instrument Required for Patient Depth)", (15, 42),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.33, (180, 220, 255), 1, cv2.LINE_AA)
             return Image.fromarray(cv2.cvtColor(annotated, cv2.COLOR_BGR2RGB))
 
     canvas = np.zeros((360, 640, 3), dtype=np.uint8)
@@ -438,14 +438,14 @@ def predict_anterior_conjunctivitis(img_input):
       diagnosis, grade, confidence, probabilities, scleral_hyperemia_pct, clinical_advice
     '''
     bgr = _to_bgr_array(img_input)
-    if bgr is None or bgr.size == 0:
+    if bgr is None or bgr.size == 0 or float(np.mean(bgr)) < 18.0:
         return {
-            "diagnosis": "Normal / Healthy White Sclera",
-            "grade": 0,
-            "confidence": 98.0,
-            "scleral_hyperemia_pct": 5.0,
-            "probabilities": {"Normal": 98.0, "Mild Fatigue": 1.0, "Conjunctivitis": 0.5, "Uveitis": 0.5},
-            "clinical_advice": "Surface conjunctival tone is normal."
+            "diagnosis": "Inconclusive / No Eye Scanned",
+            "grade": -1,
+            "confidence": 0.0,
+            "scleral_hyperemia_pct": 0.0,
+            "probabilities": {},
+            "clinical_advice": "No valid eye image was provided. Capture a well-lit eye scan."
         }
 
     from train_conjunctivitis_red_eye_suite import extract_anterior_conjunctival_biomarkers
@@ -802,8 +802,10 @@ def generate_radiologist_report_pdf(patient_name: str,
         oct_val = clinical_data.get("oct_info")
         if isinstance(oct_val, dict):
             modality_str = sanitize_text_for_pdf(str(oct_val.get("modality", "Clinical Ocular Aperture / Fundus Photography")))
-            cst_str = f"{float(oct_val.get('cst_um', 258.4)):.1f} um"
-            rnfl_str = f"{float(oct_val.get('rnfl_um', 96.2)):.1f} um"
+            _cst_v = float(oct_val.get('cst_um', 0.0))
+            _rnfl_v = float(oct_val.get('rnfl_um', 0.0))
+            cst_str = f"{_cst_v:.1f} um" if _cst_v > 0.0 else "N/A (SD-OCT Req.)"
+            rnfl_str = f"{_rnfl_v:.1f} um" if _rnfl_v > 0.0 else "N/A (SD-OCT Req.)"
         elif isinstance(oct_val, str) and oct_val.strip():
             modality_str = sanitize_text_for_pdf(oct_val)
             cst_str = "N/A (Fundus Req.)"

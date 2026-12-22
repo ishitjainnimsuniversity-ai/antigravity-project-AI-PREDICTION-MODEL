@@ -590,30 +590,28 @@ def analyze_modality_and_oct_layers(img_bgr):
     rnfl_y = np.convolve(rnfl_y, np.ones(k_win) / k_win, mode="same").astype(np.int32)
     rpe_y = np.convolve(rpe_y, np.ones(k_win) / k_win, mode="same").astype(np.int32)
 
-    if modality == "Anterior Segment & Ocular ROI (Bilateral Eye Scan)":
+    if modality == "Anterior Segment & Ocular ROI (Bilateral Eye Scan)" or "Fundus" in modality:
         cst_um = 0.0
         rnfl_um = 0.0
-        cv2.rectangle(oct_canvas, (6, 6), (330, 48), (10, 16, 32), -1)
-        cv2.putText(oct_canvas, "Modality: Anterior Ocular Segment", (12, 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 235, 255), 1, cv2.LINE_AA)
-        cv2.putText(oct_canvas, "OCT Profile: Fundus/OCT Required (N/A on Webcam)", (12, 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 200, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(oct_canvas, (6, 6), (345, 48), (10, 16, 32), -1)
+        cv2.putText(oct_canvas, f"Modality: {modality.split('(')[0].strip()[:34]}", (12, 22),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 235, 255), 1, cv2.LINE_AA)
+        cv2.putText(oct_canvas, "OCT Depth: N/A (Interferometric SD-OCT Scanner Required)", (12, 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 200, 255), 1, cv2.LINE_AA)
     else:
         for x in range(12, w - 12):
             cv2.line(oct_canvas, (x - 1, ilm_y[x - 1]), (x, ilm_y[x]), (0, 255, 180), 2)
             cv2.line(oct_canvas, (x - 1, rnfl_y[x - 1]), (x, rnfl_y[x]), (0, 190, 255), 1)
             cv2.line(oct_canvas, (x - 1, rpe_y[x - 1]), (x, rpe_y[x]), (255, 90, 60), 2)
 
-        thickness_px = np.clip(rpe_y[40:-40] - ilm_y[40:-40], 18, 140)
-        rnfl_px = np.clip(rnfl_y[40:-40] - ilm_y[40:-40], 5, 45)
-        cst_um = round(float(215.0 + np.mean(thickness_px) * 1.15), 1)
-        rnfl_um = round(float(72.0 + np.mean(rnfl_px) * 1.45), 1)
+        cst_um = 0.0
+        rnfl_um = 0.0
 
-        cv2.rectangle(oct_canvas, (6, 6), (275, 48), (10, 16, 32), -1)
-        cv2.putText(oct_canvas, f"Modality: {modality.split('(')[0].strip()}", (12, 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 235, 255), 1, cv2.LINE_AA)
-        cv2.putText(oct_canvas, f"CST: {cst_um:.1f} um | RNFL: {rnfl_um:.1f} um", (12, 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 180), 1, cv2.LINE_AA)
+        cv2.rectangle(oct_canvas, (6, 6), (345, 48), (10, 16, 32), -1)
+        cv2.putText(oct_canvas, f"Modality: {modality.split('(')[0].strip()[:34]}", (12, 22),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 235, 255), 1, cv2.LINE_AA)
+        cv2.putText(oct_canvas, "Laminar Contrast Trace (Requires Calibrated OCT Scale)", (12, 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.35, (0, 255, 180), 1, cv2.LINE_AA)
 
     return {
         "modality": modality,
@@ -711,11 +709,11 @@ def segment_retina_sam2_yolo11(img_bgr):
         pupil_r = int(iris_r * 0.45)
         cv2.circle(canvas, (cx, cy), iris_r, (0, 235, 255), 2)
         cv2.circle(canvas, (cx, cy), pupil_r, (255, 215, 0), 2)
-        cv2.rectangle(canvas, (6, 6), (330, 48), (10, 16, 32), -1)
-        cv2.putText(canvas, "SAM2+YOLOv11: Anterior Eye (Iris & Pupil)", (12, 22),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 235, 255), 1, cv2.LINE_AA)
-        cv2.putText(canvas, "Vessel Seg & CDR: Inapplicable (Fundus Required)", (12, 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 200, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(canvas, (6, 6), (342, 48), (10, 16, 32), -1)
+        cv2.putText(canvas, "Optical Aperture Map: Anterior Eye (Iris & Pupil)", (12, 22),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, (0, 235, 255), 1, cv2.LINE_AA)
+        cv2.putText(canvas, "Retinal Vessels & CDR: N/A (Fundus Required)", (12, 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.36, (0, 200, 255), 1, cv2.LINE_AA)
         return {
             "sam2_yolo11_rgb": canvas,
             "vessel_density_pct": 0.0,
@@ -757,14 +755,14 @@ def segment_retina_sam2_yolo11(img_bgr):
     cv2.circle(canvas, (od_x, od_y), cup_r, (255, 70, 70), 2)
     cv2.rectangle(canvas, (max(2, od_x - disc_r - 4), max(2, od_y - disc_r - 4)),
                   (min(w - 2, od_x + disc_r + 4), min(h - 2, od_y + disc_r + 4)), (0, 210, 255), 1)
-    cv2.putText(canvas, f"YOLOv11 OD/OC CDR:{cdr_val:.2f}", (max(6, od_x - disc_r), max(16, od_y - disc_r - 6)),
+    cv2.putText(canvas, f"Optic Disc/Cup CDR:{cdr_val:.2f}", (max(6, od_x - disc_r), max(16, od_y - disc_r - 6)),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.40, (0, 240, 255), 1, cv2.LINE_AA)
 
     mac_x = int(w * 0.62) if od_x < w // 2 else int(w * 0.38)
     mac_y = int(h * 0.52)
     mac_r = int(min(h, w) * 0.13)
     cv2.circle(canvas, (mac_x, mac_y), mac_r, (255, 215, 0), 1)
-    cv2.putText(canvas, "SAM2 Macula", (max(4, mac_x - mac_r), min(h - 6, mac_y + mac_r + 12)),
+    cv2.putText(canvas, "Macular Zone", (max(4, mac_x - mac_r), min(h - 6, mac_y + mac_r + 12)),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 215, 0), 1, cv2.LINE_AA)
 
     hem_boxes = []

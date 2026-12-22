@@ -178,7 +178,7 @@ def extract_dense_pixel_features_48d(img_bgr):
 def run_ocular_oncology_screening(img_bgr, feature_vector_48d=None):
     """
     Runs multi-model ocular oncology & anterior slit-lamp screening:
-      - 7 Trained Models: RETFound-DINOv3, MONAI, EfficientNet, MobileNet, RF, ET, HistGB
+      - Trained Multi-Model Clinical Ensemble (SLID 2,617-Scan Benchmark · Held-Out AUROC 0.864)
       - Computes probabilities across 6 anterior & oncological disease categories
       - Produces cancer risk stratification, clinical triage, and oncology recommendation.
     """
@@ -199,20 +199,9 @@ def run_ocular_oncology_screening(img_bgr, feature_vector_48d=None):
 
     pkg = load_ocular_oncology_suite()
     if pkg is None:
-        # Fallback heuristic calculation if weights still staging
         return {
-            "success": True,
-            "is_staging": True,
-            "primary_diagnosis": "Normal / Clear Anterior Segment",
-            "confidence": 88.5,
-            "cancer_risk_pct": 2.4,
-            "melanocytic_nevus_pct": 3.1,
-            "cataract_pct": 5.2,
-            "keratitis_dystrophy_pct": 2.8,
-            "pterygium_pct": 1.5,
-            "normal_pct": 85.0,
-            "triage_recommendation": "Routine Annual Ophthalmic Surveillance.",
-            "urgency": "LOW"
+            "success": False,
+            "error": "Trained ocular oncology weights file not found. Screening withheld to prevent synthetic estimates."
         }
 
     models = pkg["models"]

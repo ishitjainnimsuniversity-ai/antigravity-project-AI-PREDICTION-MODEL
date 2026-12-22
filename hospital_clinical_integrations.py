@@ -98,43 +98,45 @@ def parse_dicom_file(file_bytes_or_buffer):
         return None, {"error": f"Failed to parse DICOM: {str(e)}"}
 
 
-def determine_hospital_triage(diagnosis, confidence, cdr_val=0.34, cataract_grade=0.8, dr_lesions=0):
+def determine_hospital_triage(diagnosis, confidence, cdr_val=0.0, cataract_grade=0.0, dr_lesions=0, modality="ANTERIOR_WEBCAM_EYE"):
     """
     Computes Hospital Triage Urgency Level (Tiers 1 to 4) following hospital triage protocols.
+    Modality-aware: never triggers posterior fundus triage criteria on external anterior captures.
     """
     diag_str = str(diagnosis).lower()
     conf = float(confidence)
-    cdr = float(cdr_val)
+    is_anterior = (modality == "ANTERIOR_WEBCAM_EYE")
+    cdr = 0.0 if is_anterior else float(cdr_val)
     cat_g = float(cataract_grade)
-    lesions = int(dr_lesions)
+    lesions = 0 if is_anterior else int(dr_lesions)
 
     # TIER 1: STAT / Emergency (Consultation Required within 24 Hours)
-    if ("retinal disease" in diag_str and lesions >= 12 and conf > 75.0) or (cdr >= 0.78 and conf > 80.0) or ("melanoma" in diag_str):
+    if (not is_anterior and "retinal disease" in diag_str and lesions >= 12 and conf > 75.0) or (not is_anterior and cdr >= 0.78 and conf > 80.0) or ("melanoma" in diag_str) or ("tumor" in diag_str and conf > 65.0):
         return {
             "tier": "TIER 1 (STAT / Emergency Referral)",
             "timeframe": "< 24 Hours",
             "badge_color": "#ff3344",
-            "clinical_rationale": "High risk of acute sight-threatening or life-threatening pathology (Advanced Proliferative Diabetic Retinopathy, Acute Angle Glaucoma Excavation, or Suspected Malignancy). Immediate vitreoretinal / oncology workup required.",
+            "clinical_rationale": "High risk of acute sight-threatening or oncological pathology. Immediate specialist ophthalmology workup recommended.",
             "recommended_facility": "Tertiary Care Eye Hospital / Emergency Eye Casualty"
         }
 
     # TIER 2: Priority Clinical Referral (1 to 2 Weeks)
-    if ("retinal disease" in diag_str and lesions >= 4) or (cdr >= 0.62) or (cat_g >= 3.8 and conf > 75.0) or ("carcinoma" in diag_str):
+    if (not is_anterior and "retinal disease" in diag_str and lesions >= 4) or (not is_anterior and cdr >= 0.62) or (cat_g >= 3.8 and conf > 75.0) or ("carcinoma" in diag_str):
         return {
             "tier": "TIER 2 (Priority Specialist Referral)",
             "timeframe": "1 to 2 Weeks",
             "badge_color": "#ff9900",
-            "clinical_rationale": "Active moderate-to-severe disease progression detected (Macular Edema risk, Elevated Glaucoma Suspect with CDR > 0.60, or Advanced Visual Axis Cataract). Specialist gonioscopy and dilated fundoscopy warranted.",
+            "clinical_rationale": "Active moderate-to-severe screening markers noted. Specialist slit-lamp and dilated examination warranted.",
             "recommended_facility": "Specialist Ophthalmology / Dermatology Outpatient Department (OPD)"
         }
 
     # TIER 3: Routine Specialist Review (1 to 3 Months)
-    if (cat_g >= 2.0) or (cdr >= 0.50) or (lesions >= 1) or ("cataract" in diag_str):
+    if (cat_g >= 2.0) or (not is_anterior and cdr >= 0.50) or (not is_anterior and lesions >= 1) or ("cataract" in diag_str) or ("conjunctivitis" in diag_str):
         return {
             "tier": "TIER 3 (Routine Specialist Review)",
             "timeframe": "1 to 3 Months",
             "badge_color": "#00d2ff",
-            "clinical_rationale": "Early-to-moderate anatomical changes noted (Early crystalline lens nuclear opalescence or mild retinal vascular irregularity). Non-urgent elective consultation recommended.",
+            "clinical_rationale": "Mild-to-moderate screening findings noted. Non-urgent elective consultation recommended for clinical verification.",
             "recommended_facility": "General Ophthalmology / Optometry Clinic"
         }
 
@@ -143,34 +145,51 @@ def determine_hospital_triage(diagnosis, confidence, cdr_val=0.34, cataract_grad
         "tier": "TIER 4 (Annual Routine Screening)",
         "timeframe": "12 Months",
         "badge_color": "#00e676",
-        "clinical_rationale": "Ocular and dermatological biomarkers within optimal physiological limits. Maintain standard annual preventative visual health checkups.",
-        "recommended_facility": "Primary Health Centre (PHC) / Community Health Clinic"
+        "clinical_rationale": "Visible screening biomarkers within normal limits. Maintain standard annual comprehensive dilated eye checkups.",
+        "recommended_facility": "Primary Health Centre (PHC) / Community Eye Clinic"
     }
 
 
-def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, doctor_name="Dr. Attending Consultant, MD", hospital_name="University Medical Center"):
+def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, doctor_name="Dr. Attending Consultant, MD", hospital_name="University Medical Center", modality="ANTERIOR_WEBCAM_EYE"):
     """
     Generates standard HL7 FHIR (Fast Healthcare Interoperability Resources) v4.0.1 DiagnosticReport JSON.
     """
     report_id = "FHIR-REP-" + uuid.uuid4().hex[:8].upper()
     patient_id = "PAT-" + uuid.uuid4().hex[:6].upper()
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    is_anterior = (modality == "ANTERIOR_WEBCAM_EYE")
 
     diag_lower = str(diagnosis).lower()
     if "cataract" in diag_lower:
         snomed_code = "193570001"
         snomed_display = "Cataract (disorder)"
-    elif "glaucoma" in diag_lower:
+    elif not is_anterior and "glaucoma" in diag_lower:
         snomed_code = "23986001"
         snomed_display = "Glaucoma (disorder)"
-    elif "retin" in diag_lower:
+    elif not is_anterior and "retin" in diag_lower:
         snomed_code = "42106001"
         snomed_display = "Diabetic retinopathy (disorder)"
+    elif is_anterior:
+        snomed_code = "271939006"
+        snomed_display = "Anterior segment of eye screening finding"
     else:
         snomed_code = "102499006"
         snomed_display = "Normal retinal examination (finding)"
 
-    triage = determine_hospital_triage(diagnosis, confidence, cdr_val, cataract_grade, dr_lesions)
+    triage = determine_hospital_triage(diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, modality=modality)
+    loinc_code = "57109-1" if is_anterior else "89087-1"
+    loinc_display = "Anterior ocular segment photography" if is_anterior else "Retinal fundus study"
+
+    results_list = [
+        {"display": f"Imaging Modality: {'Anterior External Ocular Scan' if is_anterior else 'Posterior Retinal Fundus Scan'}"},
+        {"display": f"LOCS III Lens Opacity Grade: {float(cataract_grade):.1f}/6.0"}
+    ]
+    if is_anterior:
+        results_list.append({"display": "Cup-to-Disc Ratio (CDR): Not Applicable (Dilated Fundus Camera Required)"})
+        results_list.append({"display": "Retinal Micro-Lesions: Not Applicable (Dilated Fundus Camera Required)"})
+    else:
+        results_list.append({"display": f"Cup-to-Disc Ratio (CDR): {float(cdr_val):.2f}"})
+        results_list.append({"display": f"Vascular Micro-Lesion Count: {int(dr_lesions)}"})
 
     fhir_bundle = {
         "resourceType": "Bundle",
@@ -183,14 +202,14 @@ def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, co
                 "resource": {
                     "resourceType": "DiagnosticReport",
                     "id": report_id,
-                    "status": "final",
+                    "status": "preliminary",
                     "category": [
                         {
                             "coding": [
                                 {
                                     "system": "http://loinc.org",
-                                    "code": "89087-1",
-                                    "display": "Retinal fundus study"
+                                    "code": loinc_code,
+                                    "display": loinc_display
                                 }
                             ]
                         }
@@ -213,13 +232,13 @@ def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, co
                     "issued": now_iso,
                     "performer": [
                         {
-                            "display": f"ADVANCED RETINA DERMAL AI 5-Model Super-Ensemble ({hospital_name})"
+                            "display": f"ADVANCED RETINA DERMAL AI Clinical Screening Ensemble ({hospital_name})"
                         },
                         {
                             "display": doctor_name
                         }
                     ],
-                    "conclusion": f"Consensus Diagnosis: {diagnosis} ({confidence:.2f}% Confidence). Triage Urgency: {triage['tier']} (Action: {triage['timeframe']}).",
+                    "conclusion": f"AI Screening Estimate (Preliminary - Physician Review Required): {diagnosis} ({confidence:.2f}% Confidence). Triage: {triage['tier']} ({triage['timeframe']}).",
                     "extension": [
                         {
                             "url": "http://hospital-triage.org/fhir/StructureDefinition/triage-tier",
@@ -230,17 +249,7 @@ def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, co
                             "valueString": triage["timeframe"]
                         }
                     ],
-                    "result": [
-                        {
-                            "display": f"Cup-to-Disc Ratio (CDR): {float(cdr_val):.2f} (REFUGE Standard)"
-                        },
-                        {
-                            "display": f"LOCS III Lens Opacity Grade: {float(cataract_grade):.1f}/6.0"
-                        },
-                        {
-                            "display": f"Vascular Micro-Lesion Count: {int(dr_lesions)}"
-                        }
-                    ]
+                    "result": results_list
                 }
             }
         ]
@@ -248,78 +257,82 @@ def generate_hl7_fhir_diagnostic_report(patient_name, patient_age, diagnosis, co
     return json.dumps(fhir_bundle, indent=2)
 
 
-def generate_formal_referral_letter(patient_name, patient_age, diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, doctor_name="Dr. Clinical Consultant, MD", hospital_name="University Medical College & Hospital", doctor_reg_no="NMC/MCI-REG-847291"):
+def generate_formal_referral_letter(patient_name, patient_age, diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, doctor_name="Dr. Clinical Consultant, MD", hospital_name="University Medical College & Hospital", doctor_reg_no="NMC/MCI-REG-847291", modality="ANTERIOR_WEBCAM_EYE"):
     """
-    Generates a formal, printable hospital referral letter.
+    Generates a formal, printable hospital referral letter grounded strictly in the captured modality.
     """
-    triage = determine_hospital_triage(diagnosis, confidence, cdr_val, cataract_grade, dr_lesions)
+    is_anterior = (modality == "ANTERIOR_WEBCAM_EYE")
+    triage = determine_hospital_triage(diagnosis, confidence, cdr_val, cataract_grade, dr_lesions, modality=modality)
     ref_date = datetime.date.today().strftime("%B %d, %Y")
     ref_id = "REF-" + uuid.uuid4().hex[:8].upper()
 
-    # Diagnostic Workup Suggestions based on pathology
     diag_str = str(diagnosis).lower()
     workup_items = []
-    if "glaucoma" in diag_str or float(cdr_val) >= 0.55:
+    if not is_anterior and ("glaucoma" in diag_str or float(cdr_val) >= 0.55):
         workup_items.extend([
             "1. Goldmann Applanation Tonometry (GAT) for bilateral IOP measurement.",
             "2. Humphrey Visual Field Analyzer (HVF 24-2 / 30-2 SITA Standard).",
             "3. Spectral-Domain OCT (SD-OCT) of Retinal Nerve Fiber Layer (RNFL) and Ganglion Cell Complex (GCC).",
             "4. Dynamic 4-mirror Gonioscopy for iridocorneal angle assessment."
         ])
-    if "retin" in diag_str or int(dr_lesions) > 0:
+    if not is_anterior and ("retin" in diag_str or int(dr_lesions) > 0):
         workup_items.extend([
-            "1. Fundus Fluorescein Angiography (FFA) to assess retinal non-perfusion and neovascularization.",
-            "2. Macular Optical Coherence Tomography (Macular OCT) for central subfield thickness (CST) and diabetic macular edema (DME).",
-            "3. Comprehensive Glycemic Control Profile (HbA1c, fasting glucose, lipid panel)."
+            "1. Dilated Fundus Examination and Fluorescein Angiography (if clinically indicated).",
+            "2. Macular Optical Coherence Tomography (Macular SD-OCT) for central subfield thickness (CST).",
+            "3. Glycemic Control Profile (HbA1c, fasting glucose, blood pressure)."
         ])
     if "cataract" in diag_str or float(cataract_grade) >= 2.0:
         workup_items.extend([
-            "1. High-resolution Slit-Lamp Biomicroscopy under maximal mydriasis.",
-            "2. Optical Biometry (IOL Master) / A-Scan Ultrasonography for intraocular lens power calculation.",
-            "3. Specular Microscopy for corneal endothelial cell density (ECD) evaluation."
+            "1. High-resolution Slit-Lamp Biomicroscopy under mydriasis.",
+            "2. Optical Biometry and Visual Acuity Refraction."
         ])
     if not workup_items:
-        workup_items.append("1. Routine dilated indirect ophthalmoscopy (BIO) and standard annual refraction.")
+        workup_items.append("1. Routine comprehensive dilated eye examination, slit-lamp biomicroscopy, and tonometry.")
 
     workup_text = "\n".join(workup_items)
+    cdr_line = "N/A (External anterior capture — dilated fundus camera required)" if is_anterior else f"{float(cdr_val):.2f} (Clinical Baseline: Normal < 0.50)"
+    dr_line = "N/A (External anterior capture — dilated fundus camera required)" if is_anterior else f"{int(dr_lesions)} discrete mapped foci"
+    mod_label = "Anterior External Ocular Scan (Bilateral Eyes)" if is_anterior else "Posterior Retinal Fundus Scan"
 
     letter = f"""========================================================================================
                           {hospital_name.upper()}
-               DEPARTMENT OF OPHTHALMOLOGY & CLINICAL RETINA SERVICE
+               DEPARTMENT OF OPHTHALMOLOGY & CLINICAL SCREENING SERVICE
 ========================================================================================
 Ref No: {ref_id}                                                   Date: {ref_date}
 
-TO: The Attending Specialist / Vitreoretinal & Corneal Consultant
-RE: Clinical Referral & AI-Assisted Triage Assessment
+TO: The Attending Specialist / Ophthalmology Consultant
+RE: AI-Assisted Preliminary Ocular Screening & Clinical Referral Note
 
 PATIENT PARTICULARS:
 - Full Name   : {patient_name}
 - Age / Gender: {patient_age} Years / Clinical Subject
 - Referral ID : {ref_id}
+- Modality    : {mod_label}
 
 CLINICAL INDICATION & REASON FOR REFERRAL:
-The patient underwent comprehensive optical screening utilizing the ADVANCED RETINA DERMAL AI
-5-Model Super-Ensemble Suite (MobileNetV2 Retinal CNN + Biomarker Deep MLP + 300 RF/ET Ensemble).
+The patient underwent preliminary optical screening utilizing the ADVANCED RETINA DERMAL AI
+7-Model Trained Clinical Ensemble (Held-Out Test AUROC: 0.927 on 12,637 Real Scans).
+NOTE: Automated AI screening is preliminary decision support and requires physician verification.
 
 QUANTITATIVE CLINICAL BIOMARKERS EXTRACTED:
-- Primary AI Consensus Finding: {diagnosis} ({confidence:.2f}% Confidence)
-- Glaucoma Cup-to-Disc Ratio (CDR): {float(cdr_val):.2f} (Clinical Threshold: Normal < 0.50)
-- LOCS III Cataract Opacity Grade : {float(cataract_grade):.1f} / 6.0 (Lens Clarity Scale)
-- Retinal Vascular Micro-Lesions  : {int(dr_lesions)} discrete mapped foci
+- Primary AI Screening Finding    : {diagnosis} ({confidence:.2f}% Confidence)
+- Glaucoma Cup-to-Disc Ratio (CDR): {cdr_line}
+- LOCS III Lens Opacity Estimate  : {float(cataract_grade):.1f} / 6.0 (Lens Clarity Scale)
+- Retinal Vascular Micro-Lesions  : {dr_line}
 
 HOSPITAL TRIAGE SEVERITY:
-- Prioritization Tier: {triage['tier']}
+- Prioritization Tier     : {triage['tier']}
 - Recommended Action Window: {triage['timeframe']}
-- Clinical Rationale : {triage['clinical_rationale']}
+- Clinical Rationale      : {triage['clinical_rationale']}
 
 RECOMMENDED SPECIALIST DIAGNOSTIC WORKUP:
 {workup_text}
 
-ATTENDING PHYSICIAN ELECTRONIC SIGN-OFF:
-Examined & Verified By: {doctor_name}
-Medical Registration No: {doctor_reg_no}
-Department & Affiliation: Department of Clinical Ophthalmology & Tele-Health, {hospital_name}
-Status: Electronically Certified & Cryptographically Signed
+DRAFT CLINICIAN REVIEW BLOCK (REQUIRES IN-PERSON PHYSICIAN SIGN-OFF):
+Reviewing Clinician     : {doctor_name}
+Medical Registration No : {doctor_reg_no}
+Department & Affiliation: Department of Clinical Ophthalmology, {hospital_name}
+Status                  : Preliminary AI Triage Draft — Awaiting In-Person Physician Verification
 ========================================================================================
 """
     return letter, triage

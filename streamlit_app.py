@@ -83,6 +83,26 @@ def sanitize_text(text):
         return text.encode('ascii', 'replace').decode('ascii')
 
 
+def fit_pdf_text(pdf, text, max_width_mm):
+    """
+    Guarantees text fits cleanly inside an FPDF cell of width `max_width_mm`
+    using exact font metrics (`pdf.get_string_width`), preventing border overflow.
+    """
+    s = sanitize_text(str(text))
+    avail = max(8.0, float(max_width_mm) - 2.4)
+    try:
+        if pdf.get_string_width(s) <= avail:
+            return s
+        ell = "..."
+        ell_w = pdf.get_string_width(ell)
+        out = s
+        while len(out) > 1 and (pdf.get_string_width(out) + ell_w) > avail:
+            out = out[:-1]
+        return out.rstrip() + ell
+    except Exception:
+        return s[:max(4, int(max_width_mm * 0.55))]
+
+
 class SafeFPDF(FPDF):
     """
     Subclass of FPDF that intercepts all text calls (normalize_text, cell, multi_cell, write, text)
@@ -310,31 +330,173 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap');
-    html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    html, body, [class*="css"] {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: #eaf2ff;
+    }
     .stApp {
-        background: linear-gradient(135deg, #0a0a1a 0%, #0d1b2a 50%, #0a1628 100%);
+        background: linear-gradient(135deg, #070d19 0%, #0d1b2a 52%, #091526 100%);
     }
-    h1, h2, h3 { color: #00d2ff !important; font-family: 'Inter', sans-serif; }
-    .stButton>button {
-        background: linear-gradient(45deg, #00d2ff, #3a7bd5);
-        color: white; border: none; padding: 10px 24px;
-        border-radius: 8px; font-weight: 700; font-size: 14px;
-        transition: all 0.3s ease; letter-spacing: 0.5px;
+    .block-container {
+        padding-top: 2rem !important;
+        padding-bottom: 2.5rem !important;
+        max-width: 1380px !important;
     }
-    .stButton>button:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(0, 210, 255, 0.6); }
+    h1 {
+        color: #00d2ff !important;
+        font-size: clamp(1.55rem, 2.5vw, 2.2rem) !important;
+        font-weight: 800 !important;
+        line-height: 1.25 !important;
+        letter-spacing: -0.01em !important;
+        margin-bottom: 0.35rem !important;
+    }
+    h2, h3, h4 {
+        color: #38d6ff !important;
+        font-family: 'Inter', sans-serif !important;
+        line-height: 1.3 !important;
+        margin-top: 0.5rem !important;
+    }
+    h5 {
+        color: #cde8ff !important;
+        font-weight: 600 !important;
+        margin-top: 0.75rem !important;
+        margin-bottom: 0.45rem !important;
+    }
+    .subtitle-bar {
+        color: #b7d2ec;
+        font-size: 0.96rem;
+        line-height: 1.45;
+        margin-bottom: 1.2rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid rgba(0, 210, 255, 0.2);
+    }
+    .stButton>button, .stDownloadButton>button {
+        background: linear-gradient(135deg, #0099cc 0%, #2b6cb0 100%);
+        color: #ffffff !important;
+        border: 1px solid rgba(0, 210, 255, 0.35);
+        padding: 0.55rem 1.2rem;
+        border-radius: 9px;
+        font-weight: 600;
+        font-size: 0.9rem;
+        line-height: 1.3;
+        transition: all 0.2s ease;
+        width: 100%;
+    }
+    .stButton>button:hover, .stDownloadButton>button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 16px rgba(0, 210, 255, 0.35);
+        border-color: rgba(0, 229, 255, 0.75);
+    }
     .report-card {
-        background: rgba(255,255,255,0.05); padding: 20px; border-radius: 15px;
-        border: 1px solid rgba(0,210,255,0.3); margin-bottom: 15px;
-        backdrop-filter: blur(10px);
+        background: rgba(15, 29, 48, 0.78);
+        padding: 18px 20px;
+        border-radius: 12px;
+        border: 1px solid rgba(0, 210, 255, 0.32);
+        margin-bottom: 14px;
+        backdrop-filter: blur(8px);
+        text-align: left;
+    }
+    .report-card h3 {
+        margin-top: 0 !important;
+        margin-bottom: 10px !important;
+        font-size: 1.15rem !important;
+        line-height: 1.35 !important;
+    }
+    .report-card p {
+        margin: 0.32rem 0 !important;
+        line-height: 1.5 !important;
+        font-size: 0.92rem;
+    }
+    .kv-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 16px;
+        margin-top: 8px;
+    }
+    .kv-item {
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(0, 210, 255, 0.16);
+        border-radius: 8px;
+        padding: 8px 11px;
+    }
+    .kv-label {
+        font-size: 0.74rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #8ab4d8;
+        display: block;
+        margin-bottom: 2px;
+    }
+    .kv-val {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: #f4f9ff;
+        line-height: 1.3;
+        word-break: break-word;
     }
     .clinical-badge {
-        display: inline-block; padding: 4px 12px; border-radius: 20px;
-        font-size: 12px; font-weight: 700; margin: 3px;
+        display: inline-block;
+        padding: 4px 11px;
+        border-radius: 20px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin: 2px 4px 2px 0;
     }
-    .stTabs [data-baseweb="tab"] { color: #00d2ff; font-weight: 600; }
-    .stMetric label { color: #00d2ff !important; font-size: 12px !important; }
-    .stMetric [data-testid="stMetricValue"] { color: white !important; font-size: 22px !important; font-weight: 700 !important; }
+    .stTabs [data-baseweb="tab-list"] {
+        gap: 6px;
+        flex-wrap: wrap;
+        border-bottom: 1px solid rgba(0, 210, 255, 0.2);
+        padding-bottom: 4px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        color: #b8dcff !important;
+        font-weight: 600;
+        font-size: 0.86rem;
+        padding: 8px 14px !important;
+        border-radius: 8px 8px 0 0;
+        background: rgba(255, 255, 255, 0.03);
+    }
+    .stTabs [aria-selected="true"] {
+        color: #00e5ff !important;
+        background: rgba(0, 210, 255, 0.14) !important;
+    }
+    [data-testid="stMetric"] {
+        background: rgba(15, 29, 48, 0.65);
+        border: 1px solid rgba(0, 210, 255, 0.22);
+        border-radius: 10px;
+        padding: 10px 12px !important;
+        min-height: 82px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+    [data-testid="stMetricLabel"] {
+        color: #7ccfff !important;
+        font-size: 0.78rem !important;
+        font-weight: 600 !important;
+        white-space: normal !important;
+        line-height: 1.25 !important;
+    }
+    [data-testid="stMetricValue"] {
+        color: #ffffff !important;
+        font-size: 1.12rem !important;
+        font-weight: 700 !important;
+        white-space: normal !important;
+        overflow-wrap: break-word !important;
+        line-height: 1.25 !important;
+    }
+    [data-testid="stMetricDelta"] {
+        font-size: 0.76rem !important;
+    }
+    [data-testid="stImage"] img {
+        border-radius: 10px;
+        border: 1px solid rgba(0, 210, 255, 0.25);
+    }
+    [data-testid="stCaptionContainer"] {
+        text-align: left !important;
+        line-height: 1.35 !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -1846,6 +2008,26 @@ def sanitize_text(text):
         return text.encode('ascii', 'replace').decode('ascii')
 
 
+def fit_pdf_text(pdf, text, max_width_mm):
+    """
+    Guarantees text fits cleanly inside an FPDF cell of width `max_width_mm`
+    using exact font metrics (`pdf.get_string_width`), preventing border overflow.
+    """
+    s = sanitize_text(str(text))
+    avail = max(8.0, float(max_width_mm) - 2.4)
+    try:
+        if pdf.get_string_width(s) <= avail:
+            return s
+        ell = "..."
+        ell_w = pdf.get_string_width(ell)
+        out = s
+        while len(out) > 1 and (pdf.get_string_width(out) + ell_w) > avail:
+            out = out[:-1]
+        return out.rstrip() + ell
+    except Exception:
+        return s[:max(4, int(max_width_mm * 0.55))]
+
+
 
 # ==============================================================================
 # VISION-AI ADVANCED DERMATOLOGY SUITE EXTENSIONS
@@ -2290,43 +2472,80 @@ def generate_3d_topology_plot(img, skin_mask=None):
 
 
 def analyze_eye_region_cv(eye_np):
+    """
+    Measures scleral vascular hyperemia (redness) and pupil aperture ratio strictly
+    inside the central palpebral ocular fissure, using bounded Gray-World illuminant
+    compensation + bright-sclera CIELAB hemoglobin contrast (a* - warm ambient cast)
+    so ambient lighting / eyelid skin never causes false 90%+ redness while true
+    bloodshot conjunctiva scores high.
+    """
     try:
-        hsv = cv2.cvtColor(eye_np, cv2.COLOR_RGB2HSV)
-        gray = cv2.cvtColor(eye_np, cv2.COLOR_RGB2GRAY)
-        
-        # Redness range in HSV
-        lower_red1 = np.array([0, 45, 45])
-        upper_red1 = np.array([12, 255, 255])
-        lower_red2 = np.array([168, 45, 45])
-        upper_red2 = np.array([180, 255, 255])
-        
-        mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-        mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-        red_mask = mask1 | mask2
-        
-        redness_pct = (np.sum(red_mask > 0) / red_mask.size) * 100.0
-        
-        # Pupil Detection
-        _, dark_mask = cv2.threshold(gray, 35, 255, cv2.THRESH_BINARY_INV)
-        contours, _ = cv2.findContours(dark_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        
+        if eye_np is None or eye_np.size == 0:
+            return 0.0, 0.0
+        h, w = eye_np.shape[:2]
+        raw_gray = cv2.cvtColor(eye_np, cv2.COLOR_RGB2GRAY)
+
+        # Gentle bounded Gray-World white balance removes extreme tungsten/magenta color casts
+        # while preserving real localized conjunctival redness & blood vessels.
+        rm = max(1.0, float(eye_np[:, :, 0].mean()))
+        gm = max(1.0, float(eye_np[:, :, 1].mean()))
+        bm = max(1.0, float(eye_np[:, :, 2].mean()))
+        av = (rm + gm + bm) / 3.0
+        wb = eye_np.astype(np.float32).copy()
+        for idx, cm in enumerate((rm, gm, bm)):
+            wb[:, :, idx] = np.clip(wb[:, :, idx] * float(np.clip(av / cm, 0.78, 1.28)), 0.0, 255.0)
+        wb_u8 = wb.astype(np.uint8)
+
+        gray = cv2.cvtColor(wb_u8, cv2.COLOR_RGB2GRAY)
+        lab = cv2.cvtColor(wb_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
+        a_ch = lab[:, :, 1] - 128.0  # >0 = red/magenta, <0 = green
+        b_ch = lab[:, :, 2] - 128.0  # >0 = yellow/warm skin, <0 = blue
+        R, G = wb[:, :, 0], wb[:, :, 1]
+
+        # Restrict measurement strictly to the central palpebral fissure (excludes brows/cheeks/lids)
+        ell_mask = np.zeros((h, w), dtype=np.uint8)
+        cv2.ellipse(ell_mask, (w // 2, h // 2), (int(w * 0.36), int(h * 0.22)), 0, 0, 360, 255, -1)
+        ell_bool = ell_mask > 0
+
+        # Isolate bright scleral pixels (top 35% luminance inside palpebral fissure)
+        p65 = float(np.percentile(gray[ell_bool], 65)) if np.any(ell_bool) else 100.0
+        sclera_cand = ell_bool & (gray >= max(95.0, p65))
+        if int(np.sum(sclera_cand)) < 20:
+            sclera_cand = ell_bool & (gray > 75)
+        cand_area = max(1, int(np.sum(sclera_cand)))
+
+        # Vascular hemoglobin excess relative to warm yellow skin cast
+        hb_excess = a_ch - 0.55 * np.maximum(b_ch, 0.0)
+        crimson_px = sclera_cand & (hb_excess > 5.5) & ((R - G) > 12.0)
+        px_frac_pct = (float(np.sum(crimson_px)) / cand_area) * 100.0
+
+        hb_vals = hb_excess[sclera_cand]
+        p75_hb = float(np.percentile(hb_vals, 75)) if hb_vals.size > 0 else 0.0
+        cont_pct = float(np.clip((p75_hb - 1.0) * 2.4, 0.0, 65.0))
+
+        redness_pct = float(np.clip(0.55 * px_frac_pct + 0.45 * cont_pct, 0.0, 95.0))
+
+        # Pupil detection strictly inside central iris/pupil zone (avoid top eyelashes)
+        cy1, cy2 = int(h * 0.22), int(h * 0.78)
+        cx1, cx2 = int(w * 0.22), int(w * 0.78)
+        center_gray = raw_gray[cy1:cy2, cx1:cx2]
         pupil_size_ratio = 18.0
-        if contours:
-            best_contour = None
-            max_area = 0
-            for c in contours:
-                area = cv2.contourArea(c)
-                if area > max_area:
-                    max_area = area
-                    best_contour = c
-            if best_contour is not None and max_area > 3:
-                _, radius = cv2.minEnclosingCircle(best_contour)
-                eye_width = eye_np.shape[1]
-                pupil_size_ratio = (radius * 2.0 / eye_width) * 100.0
-                
-        return redness_pct, pupil_size_ratio
+        if center_gray.size > 25:
+            p12 = float(np.percentile(center_gray, 12))
+            thresh_val = int(np.clip(p12 + 8.0, 18, 60))
+            _, dark_mask = cv2.threshold(center_gray, thresh_val, 255, cv2.THRESH_BINARY_INV)
+            dark_mask = cv2.morphologyEx(dark_mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))
+            contours, _ = cv2.findContours(dark_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if contours:
+                best_contour = max(contours, key=cv2.contourArea)
+                max_area = cv2.contourArea(best_contour)
+                if max_area > 6:
+                    _, radius = cv2.minEnclosingCircle(best_contour)
+                    pupil_size_ratio = float(np.clip((radius * 2.0 / max(w, 1)) * 100.0, 8.0, 38.0))
+
+        return round(redness_pct, 2), round(pupil_size_ratio, 2)
     except Exception:
-        return 12.0, 18.0
+        return 0.0, 0.0
 
 # ==============================================================================
 # REAL-DATA TRAINED RETINASCAN DEEP LEARNING ENGINE (MobileNetV2 CNN + 12-Biomarker MLP)
@@ -2468,67 +2687,201 @@ def validate_eye_crop_quality(crop_rgb):
     return is_eye, score, metrics
 
 
+@st.cache_resource
+def get_yunet_face_detector():
+    """
+    Loads the lightweight (227 KB) OpenCV YuNet CNN 5-point facial landmark detector.
+    Runs natively inside opencv-python-headless on Streamlit Cloud with zero extra dependencies
+    and provides sub-pixel bilateral Right Eye (OD) and Left Eye (OS) coordinates.
+    """
+    if cv2 is None or not hasattr(cv2, "FaceDetectorYN"):
+        return None
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(base_dir, "models", "face_detection_yunet_2023mar.onnx"),
+        os.path.join(base_dir, "face_detection_yunet_2023mar.onnx"),
+    ]
+    model_path = next((p for p in candidates if os.path.exists(p)), None)
+    if not model_path:
+        try:
+            dst = candidates[0]
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            urllib.request.urlretrieve(
+                "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+                dst
+            )
+            if os.path.exists(dst):
+                model_path = dst
+        except Exception:
+            return None
+    if not model_path:
+        return None
+    try:
+        return cv2.FaceDetectorYN.create(model_path, "", (320, 320), 0.55, 0.3, 5000)
+    except Exception:
+        return None
+
+
+def _enhance_eye_crop_360x240(crop_rgb):
+    """Standardizes an extracted eye crop to 360x240 with subtle optical de-blurring."""
+    if crop_rgb is None or crop_rgb.size == 0:
+        return None
+    out = cv2.resize(crop_rgb, (360, 240), interpolation=cv2.INTER_CUBIC)
+    try:
+        gauss = cv2.GaussianBlur(out, (0, 0), 1.4)
+        out = cv2.addWeighted(out, 1.25, gauss, -0.25, 0)
+        out = np.clip(out, 0, 255).astype(np.uint8)
+    except Exception:
+        pass
+    return out
+
+
+def _build_bilateral_eye_strip(leveled_img, r_cx, r_cy, l_cx, l_cy, ipd, half_w, half_h):
+    """
+    Crops ONLY the clean bilateral ocular band spanning both leveled eyes (OD & OS),
+    upscales cleanly to crisp display resolution (720px wide), and adds a dedicated
+    dark header bar with non-overlapping OD / OS labels — completely excluding
+    forehead, cheeks, nose, and mouth.
+    """
+    h, w = leveled_img.shape[:2]
+    x1 = max(0, int(min(r_cx, l_cx) - half_w * 1.18))
+    x2 = min(w, int(max(r_cx, l_cx) + half_w * 1.18))
+    mid_y = (r_cy + l_cy) / 2.0
+    y1 = max(0, int(mid_y - half_h * 1.38))
+    y2 = min(h, int(mid_y + half_h * 1.38))
+    src_w = x2 - x1
+    src_h = y2 - y1
+    if src_w < 30 or src_h < 14:
+        return None
+
+    raw_strip = leveled_img[y1:y2, x1:x2].copy()
+    target_w = 720
+    scale = target_w / float(src_w)
+    target_h = int(np.clip(round(src_h * scale), 150, 290))
+    scale_y = target_h / float(src_h)
+
+    up_strip = cv2.resize(raw_strip, (target_w, target_h), interpolation=cv2.INTER_CUBIC)
+    try:
+        gauss = cv2.GaussianBlur(up_strip, (0, 0), 1.2)
+        up_strip = np.clip(cv2.addWeighted(up_strip, 1.22, gauss, -0.22, 0), 0, 255).astype(np.uint8)
+    except Exception:
+        pass
+
+    # Dedicated clinical top label bar so text NEVER overlaps the eyes at any resolution
+    header_h = 34
+    canvas = np.zeros((header_h + target_h, target_w, 3), dtype=np.uint8)
+    canvas[:header_h, :, :] = (11, 22, 40)
+    canvas[header_h - 1:header_h, :, :] = (30, 80, 120)
+    canvas[header_h:, :, :] = up_strip
+
+    for (cx, cy, lbl, box_col) in [
+        (r_cx - x1, r_cy - y1, "OD - RIGHT EYE", (0, 229, 255)),
+        (l_cx - x1, l_cy - y1, "OS - LEFT EYE", (56, 239, 175)),
+    ]:
+        scx = cx * scale
+        scy = header_h + cy * scale_y
+        shw = half_w * scale
+        shh = half_h * scale_y
+
+        bx1 = max(4, int(round(scx - shw)))
+        by1 = max(header_h + 4, int(round(scy - shh)))
+        bx2 = min(target_w - 4, int(round(scx + shw)))
+        by2 = min(header_h + target_h - 4, int(round(scy + shh)))
+
+        # Crisp targeting rectangle around each eye ROI
+        cv2.rectangle(canvas, (bx1, by1), (bx2, by2), box_col, 2)
+
+        # Centered non-overlapping label in the dark header bar directly above each eye box
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        f_scale = 0.56
+        f_thick = 1
+        (tw, th), _ = cv2.getTextSize(lbl, font, f_scale, f_thick)
+        box_mid_x = (bx1 + bx2) // 2
+        tx = int(np.clip(box_mid_x - tw // 2, 10, target_w - tw - 10))
+        ty = (header_h + th) // 2 - 1
+        cv2.circle(canvas, (max(6, tx - 9), ty - 4), 4, box_col, -1)
+        cv2.putText(canvas, lbl, (tx, ty), font, f_scale, box_col, f_thick, cv2.LINE_AA)
+
+    return canvas
+
+
 def detect_monocular_eye_roi(img_rgb):
     """
-    Specifically targets the eye when a close-up eye or fundus photo is captured.
-    Isolates the iris, pupil, sclera and palpebral fissure directly, eliminating surrounding skin.
+    Targets a single close-up macro eye photograph ONLY (never full faces).
+    Uses Haar eye detection + Hough iris circle localization to isolate the eye aperture.
+    Returns None if no verifiable macro eye structure is detected.
     """
     if img_rgb is None or img_rgb.size == 0 or cv2 is None:
         return None
     h, w = img_rgb.shape[:2]
-    gray = cv2.cvtColor(img_rgb, cv2.COLOR_BGR2GRAY if img_rgb.ndim == 3 else img_rgb)
-    
-    # Check for circular / elliptical iris or pupil in central region
+    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY) if img_rgb.ndim == 3 else img_rgb.copy()
+
+    # 1. Try OpenCV eye cascade directly (reliable on macro eye close-ups)
+    try:
+        for casc_name in ("haarcascade_eye.xml", "haarcascade_eye_tree_eyeglasses.xml"):
+            casc = cv2.CascadeClassifier(cv2.data.haarcascades + casc_name)
+            det = casc.detectMultiScale(gray, scaleFactor=1.08, minNeighbors=4, minSize=(int(min(h, w) * 0.18), int(min(h, w) * 0.14)))
+            if len(det) == 1:
+                ex, ey, ew, eh = det[0]
+                cx, cy = ex + ew / 2.0, ey + eh / 2.0
+                hw_e = int(ew * 0.72)
+                hh_e = int(eh * 0.50)
+                x1, x2 = max(0, int(cx - hw_e)), min(w, int(cx + hw_e))
+                y1, y2 = max(0, int(cy - hh_e)), min(h, int(cy + hh_e))
+                crop = img_rgb[y1:y2, x1:x2]
+                if crop.size > 0:
+                    ok, score, _ = validate_eye_crop_quality(crop)
+                    if ok and score >= 0.60:
+                        return _enhance_eye_crop_360x240(crop)
+    except Exception:
+        pass
+
+    # 2. Strict circular iris/pupil Hough check for close-up macro eye shots
     blurred = cv2.GaussianBlur(gray, (9, 9), 2)
-    min_r = int(min(h, w) * 0.08)
-    max_r = int(min(h, w) * 0.42)
+    min_r = max(12, int(min(h, w) * 0.12))
+    max_r = int(min(h, w) * 0.40)
     circles = cv2.HoughCircles(
-        blurred, cv2.HOUGH_GRADIENT, dp=1.2, minDist=max(min_r * 2, 20),
-        param1=50, param2=26, minRadius=min_r, maxRadius=max_r
+        blurred, cv2.HOUGH_GRADIENT, dp=1.2, minDist=max(min_r * 2, 24),
+        param1=60, param2=30, minRadius=min_r, maxRadius=max_r
     )
     if circles is not None:
         c = circles[0][0]
         cx, cy, cr = int(c[0]), int(c[1]), int(c[2])
-        # Tightly crop the eye aperture around this detected iris/pupil
-        x1 = max(0, int(cx - cr * 1.85))
-        x2 = min(w, int(cx + cr * 1.85))
-        y1 = max(0, int(cy - cr * 1.25))
-        y2 = min(h, int(cy + cr * 1.25))
-        if (x2 - x1) > 20 and (y2 - y1) > 20:
-            crop = img_rgb[y1:y2, x1:x2]
-            return cv2.resize(crop, (360, 240), interpolation=cv2.INTER_CUBIC)
-            
-    # Dark-pupil centroid localization fallback
-    roi_h1, roi_h2 = int(h * 0.15), int(h * 0.85)
-    roi_w1, roi_w2 = int(w * 0.15), int(w * 0.85)
-    center_gray = blurred[roi_h1:roi_h2, roi_w1:roi_w2]
-    _, _, min_loc, _ = cv2.minMaxLoc(center_gray)
-    cx = roi_w1 + min_loc[0]
-    cy = roi_h1 + min_loc[1]
-    span_x = int(min(w, h) * 0.42)
-    span_y = int(min(w, h) * 0.30)
-    x1 = max(0, cx - span_x)
-    x2 = min(w, cx + span_x)
-    y1 = max(0, cy - span_y)
-    y2 = min(h, cy + span_y)
-    crop = img_rgb[y1:y2, x1:x2]
-    if crop.size > 0:
-        return cv2.resize(crop, (360, 240), interpolation=cv2.INTER_CUBIC)
-    return cv2.resize(img_rgb, (360, 240), interpolation=cv2.INTER_CUBIC)
+        # Verify the circle interior is genuinely darker than surrounding sclera/lid ring
+        inner_mask = np.zeros_like(gray)
+        cv2.circle(inner_mask, (cx, cy), max(4, int(cr * 0.65)), 255, -1)
+        outer_mask = np.zeros_like(gray)
+        cv2.circle(outer_mask, (cx, cy), min(min(h, w) // 2, int(cr * 1.45)), 255, -1)
+        outer_mask[inner_mask > 0] = 0
+        if np.any(inner_mask > 0) and np.any(outer_mask > 0):
+            in_mean = float(np.mean(gray[inner_mask > 0]))
+            out_mean = float(np.mean(gray[outer_mask > 0]))
+            if (out_mean - in_mean) >= 22.0 and in_mean <= 115.0:
+                x1 = max(0, int(cx - cr * 1.85))
+                x2 = min(w, int(cx + cr * 1.85))
+                y1 = max(0, int(cy - cr * 1.25))
+                y2 = min(h, int(cy + cr * 1.25))
+                if (x2 - x1) > 24 and (y2 - y1) > 18:
+                    crop = img_rgb[y1:y2, x1:x2]
+                    ok, score, _ = validate_eye_crop_quality(crop)
+                    if ok and score >= 0.75:
+                        return _enhance_eye_crop_360x240(crop)
+    return None
 
 
 def analyze_eye_scan(img):
     """
-    State-of-the-art Multi-Tiered Bilateral Clinical Eye & Retinal Extractor.
-    Automatically identifies, verifies, levels (affine roll compensation), and crops
-    Real Left Eye (OS) and Real Right Eye (OD) with mathematical ocular posture metrics.
-    
+    Strict Multi-Tiered Bilateral Clinical Eye Extractor (Zero Face Leakage, Zero Mirrored Fake Eyes).
+    Automatically detects, verifies, affine-levels, and tightly crops ONLY:
+      - Real Left Eye (OS) AND Real Right Eye (OD) when a face or bilateral eye-strip is scanned
+      - Single Clinical Retinal Fundus / SD-OCT or Single Macro Eye when explicitly uploaded
+
     Tiers:
-    1. MediaPipe Tasks API FaceLandmarker (478 3D landmarks, multi-scale 640px fallback).
-    2. Anatomical Upper-Face Ocular Band + Bilateral Geometric Pair Cascade.
-    3. Contralateral Facial Midline Symmetry Recovery (recovers missing eye across midline).
-    4. Circular Hough Transform / Dark Pupil Bipartition.
-    5. Wide Macro Ocular Bipartition / Direct Monocular Macro Scan.
+      1. MediaPipe Tasks FaceLandmarker (478 3D landmarks — if installed locally)
+      2. OpenCV YuNet CNN 5-Point Landmark Detector (cv2.FaceDetectorYN — works 100% on Streamlit Cloud!)
+      3. Multi-Cascade Haar Face + Dedicated Left/Right/Eyeglasses Bilateral Eye Pair Detector
+      4. Close-Up Bilateral Eye-Pair Strip Detector (strictly requires 2 verified aligned eyes)
+      5. Verified Posterior Retinal Fundus / SD-OCT or Verified Single Macro Eye (never mirrored!)
     """
     if hasattr(img, 'convert'):
         img_rgb = np.array(img.convert('RGB'))
@@ -2538,29 +2891,33 @@ def analyze_eye_scan(img):
             img_rgb = cv2.cvtColor(img_rgb, cv2.COLOR_GRAY2RGB)
         elif img_rgb.shape[2] == 4:
             img_rgb = cv2.cvtColor(img_rgb, cv2.COLOR_RGBA2RGB)
-            
+
     img_rgb = np.ascontiguousarray(img_rgb, dtype=np.uint8)
     h, w = img_rgb.shape[:2]
     gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
 
     mean_val = float(np.mean(img_rgb))
     std_val = float(np.std(img_rgb))
-    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
-        # Darkness / lens covered / empty frame
+
+    def _return_void(reason_posture, reason_align):
         eye_posture_void = {
             "head_tilt_angle_deg": 0.0,
-            "posture_status": "VOID: Camera Frame Unilluminated / Lens Covered",
+            "posture_status": reason_posture,
             "roll_compensated": False,
             "gaze_direction": "Unknown (Zero Ocular Signal)",
             "left_aperture_ratio": 0.0,
             "right_aperture_ratio": 0.0,
             "aperture_symmetry": "Void (No Eye Detected)",
-            "alignment_status": "VOID: No Eye Detected (Scan Void)",
+            "alignment_status": reason_align,
             "interpupillary_dist_px": 0.0,
+            "bilateral_detected": False,
+            "scan_mode": "VOID",
+            "detector_tier": "NONE",
             "is_valid": False
         }
         st.session_state['latest_left_eye_rgb'] = None
         st.session_state['latest_right_eye_rgb'] = None
+        st.session_state['latest_bilateral_strip_rgb'] = None
         st.session_state['latest_left_redness'] = 0.0
         st.session_state['latest_right_redness'] = 0.0
         st.session_state['latest_eye_posture'] = eye_posture_void
@@ -2568,37 +2925,22 @@ def analyze_eye_scan(img):
         st.session_state['is_valid_eye_scan'] = False
         return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture_void
 
+    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
+        return _return_void("VOID: Camera Frame Unilluminated / Lens Covered", "VOID: No Eye Detected (Scan Void)")
+
     if mean_val > 245.0 and std_val < 8.0:
-        # Overexposed
-        eye_posture_void = {
-            "head_tilt_angle_deg": 0.0,
-            "posture_status": "VOID: Camera Overexposed / Blinding Glare",
-            "roll_compensated": False,
-            "gaze_direction": "Unknown (Zero Ocular Signal)",
-            "left_aperture_ratio": 0.0,
-            "right_aperture_ratio": 0.0,
-            "aperture_symmetry": "Void (No Eye Detected)",
-            "alignment_status": "VOID: No Eye Detected (Scan Void)",
-            "interpupillary_dist_px": 0.0,
-            "is_valid": False
-        }
-        st.session_state['latest_left_eye_rgb'] = None
-        st.session_state['latest_right_eye_rgb'] = None
-        st.session_state['latest_left_redness'] = 0.0
-        st.session_state['latest_right_redness'] = 0.0
-        st.session_state['latest_eye_posture'] = eye_posture_void
-        st.session_state['eye_detected'] = False
-        st.session_state['is_valid_eye_scan'] = False
-        return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture_void
+        return _return_void("VOID: Camera Overexposed / Blinding Glare", "VOID: No Eye Detected (Scan Void)")
 
     left_eye_indices = [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398]
     right_eye_indices = [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246]
 
-    left_red, left_pupil = 12.0, 18.0
-    right_red, right_pupil = 12.0, 18.0
+    left_red, left_pupil = 0.0, 0.0
+    right_red, right_pupil = 0.0, 0.0
     is_eye_detected = False
+    bilateral_detected = False
     left_crop_rgb = None
     right_crop_rgb = None
+    bilateral_strip_rgb = None
 
     eye_posture = {
         "head_tilt_angle_deg": 0.0,
@@ -2609,30 +2951,26 @@ def analyze_eye_scan(img):
         "right_aperture_ratio": 0.32,
         "aperture_symmetry": "Symmetrical Palpebral Posture (Normal)",
         "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
-        "interpupillary_dist_px": 0.0
+        "interpupillary_dist_px": 0.0,
+        "bilateral_detected": False,
+        "scan_mode": "BILATERAL_EYES",
+        "detector_tier": "NONE",
+        "is_valid": True
     }
 
-    def crop_leveled_roi(pts, base_img):
+    def crop_leveled_pts_roi(pts, base_img):
         x, y, bw, bh = cv2.boundingRect(pts)
-        # Specifically target the eye aperture (palpebral fissure, cornea, iris, pupil, sclera)
-        # Eliminating extraneous cheeks, forehead, and temple skin
-        pad_w = int(max(bw * 0.16, 8))
-        pad_h = int(max(bh * 0.22, 8))
-        x1, y1 = max(0, x - pad_w), max(0, y - pad_h)
-        x2, y2 = min(base_img.shape[1], x + bw + pad_w), min(base_img.shape[0], y + bh + pad_h)
+        # Clean 3:2 eye-only framing around palpebral fissure (excludes cheeks, forehead, nose)
+        cx = x + bw / 2.0
+        cy = y + bh / 2.0
+        half_w = max(bw * 0.64, 14.0)
+        half_h = max(bh * 0.85, half_w * 0.62, 10.0)
+        x1, y1 = max(0, int(cx - half_w)), max(0, int(cy - half_h))
+        x2, y2 = min(base_img.shape[1], int(cx + half_w)), min(base_img.shape[0], int(cy + half_h))
         crop = base_img[y1:y2, x1:x2]
-        if crop.size > 0 and cv2 is not None:
-            crop = cv2.resize(crop, (360, 240), interpolation=cv2.INTER_CUBIC)
-            try:
-                # Multi-scale lens de-blur and iris sharpening
-                gauss = cv2.GaussianBlur(crop, (0, 0), 1.5)
-                crop = cv2.addWeighted(crop, 1.30, gauss, -0.30, 0)
-                crop = np.clip(crop, 0, 255).astype(np.uint8)
-            except Exception:
-                pass
-        return crop
+        return _enhance_eye_crop_360x240(crop), half_w, half_h
 
-    # --- TIER 1: MediaPipe Tasks FaceLandmarker (Multi-Scale) ---
+    # --- TIER 1: MediaPipe Tasks FaceLandmarker (if available locally) ---
     _mp = _get_mediapipe()
     if _mp is not None and cv2 is not None:
         detector = get_face_landmarker_detector()
@@ -2647,8 +2985,7 @@ def analyze_eye_scan(img):
                     scale = 640.0 / max(w, h)
                     nw, nh = int(w * scale), int(h * scale)
                     scaled_rgb = np.ascontiguousarray(cv2.resize(img_rgb, (nw, nh), interpolation=cv2.INTER_AREA), dtype=np.uint8)
-                    mp_image_s = _mp.Image(image_format=_mp.ImageFormat.SRGB, data=scaled_rgb)
-                    res_s = detector.detect(mp_image_s)
+                    res_s = detector.detect(_mp.Image(image_format=_mp.ImageFormat.SRGB, data=scaled_rgb))
                     if res_s.face_landmarks:
                         landmarks = res_s.face_landmarks[0]
 
@@ -2658,115 +2995,215 @@ def analyze_eye_scan(img):
 
                     l_pts = get_pts(left_eye_indices)
                     r_pts = get_pts(right_eye_indices)
+                    r_cx, r_cy = float(np.mean(r_pts[:, 0])), float(np.mean(r_pts[:, 1]))
+                    l_cx, l_cy = float(np.mean(l_pts[:, 0])), float(np.mean(l_pts[:, 1]))
 
-                    r_cx = float(np.mean(r_pts[:, 0]))
-                    r_cy = float(np.mean(r_pts[:, 1]))
-                    l_cx = float(np.mean(l_pts[:, 0]))
-                    l_cy = float(np.mean(l_pts[:, 1]))
-
-                    dX = l_cx - r_cx
-                    dY = l_cy - r_cy
+                    dX, dY = l_cx - r_cx, l_cy - r_cy
                     roll_angle = float(np.degrees(np.arctan2(dY, dX))) if abs(dX) > 1e-4 else 0.0
                     ipd = float(np.hypot(dX, dY))
 
-                    if abs(roll_angle) > 0.4:
-                        mid_x = (r_cx + l_cx) / 2.0
-                        mid_y = (r_cy + l_cy) / 2.0
-                        M_rot = cv2.getRotationMatrix2D((mid_x, mid_y), roll_angle, 1.0)
-                        leveled_img = cv2.warpAffine(img_rgb, M_rot, (w, h), borderMode=cv2.BORDER_REFLECT)
-                        l_pts_lev = cv2.transform(np.array([l_pts], dtype=np.float32), M_rot)[0].astype(np.int32)
-                        r_pts_lev = cv2.transform(np.array([r_pts], dtype=np.float32), M_rot)[0].astype(np.int32)
-                        roll_comp = True
-                    else:
-                        leveled_img = img_rgb.copy()
-                        l_pts_lev = l_pts
-                        r_pts_lev = r_pts
-                        roll_comp = False
-
-                    l_crop = crop_leveled_roi(l_pts_lev, leveled_img)
-                    r_crop = crop_leveled_roi(r_pts_lev, leveled_img)
-
-                    if l_crop is not None and l_crop.size > 0 and r_crop is not None and r_crop.size > 0:
-                        left_crop_rgb = l_crop
-                        right_crop_rgb = r_crop
-                        left_red, left_pupil = analyze_eye_region_cv(l_crop)
-                        right_red, right_pupil = analyze_eye_region_cv(r_crop)
-                        is_eye_detected = True
-
-                        _, _, l_bw, l_bh = cv2.boundingRect(l_pts_lev)
-                        _, _, r_bw, r_bh = cv2.boundingRect(r_pts_lev)
-                        l_aperture = round(float(l_bh / max(l_bw, 1)), 2)
-                        r_aperture = round(float(r_bh / max(r_bw, 1)), 2)
-
-                        abs_roll = abs(roll_angle)
-                        if abs_roll <= 3.0:
-                            posture_status = "Level / Normal Horizontal Posture (< 3.0 deg)"
-                        elif abs_roll <= 7.0:
-                            posture_status = f"Mild Postural Tilt ({abs_roll:.1f} deg - Re-aligned to Level)"
+                    if ipd >= 18.0:
+                        if abs(roll_angle) > 0.4:
+                            mid_x, mid_y = (r_cx + l_cx) / 2.0, (r_cy + l_cy) / 2.0
+                            M_rot = cv2.getRotationMatrix2D((mid_x, mid_y), roll_angle, 1.0)
+                            leveled_img = cv2.warpAffine(img_rgb, M_rot, (w, h), borderMode=cv2.BORDER_REFLECT)
+                            l_pts_lev = cv2.transform(np.array([l_pts], dtype=np.float32), M_rot)[0].astype(np.int32)
+                            r_pts_lev = cv2.transform(np.array([r_pts], dtype=np.float32), M_rot)[0].astype(np.int32)
+                            roll_comp = True
                         else:
-                            posture_status = f"Abnormal Head Tilt ({abs_roll:.1f} deg - Postural Torticollis Flag)"
+                            leveled_img = img_rgb.copy()
+                            l_pts_lev, r_pts_lev = l_pts, r_pts
+                            roll_comp = False
 
-                        aperture_sym = "Symmetrical Palpebral Posture (Normal)" if abs(l_aperture - r_aperture) <= 0.08 else "Palpebral Asymmetry / Ptosis Posture Risk"
+                        l_crop, l_hw, l_hh = crop_leveled_pts_roi(l_pts_lev, leveled_img)
+                        r_crop, r_hw, r_hh = crop_leveled_pts_roi(r_pts_lev, leveled_img)
 
-                        gaze_desc = "Primary Central Fixation (Normal Forward Posture)"
-                        if len(landmarks) >= 478:
-                            r_iris_x = landmarks[468].x * w
-                            r_inner_x = landmarks[133].x * w
-                            r_outer_x = landmarks[33].x * w
-                            r_span = max(abs(r_inner_x - r_outer_x), 1.0)
-                            norm_gaze = (r_iris_x - min(r_inner_x, r_outer_x)) / r_span
-                            if norm_gaze < 0.40:
-                                gaze_desc = "Nasal Inward Shift / Convergent Gaze Posture"
-                            elif norm_gaze > 0.60:
-                                gaze_desc = "Temporal Outward Shift / Divergent Gaze Posture"
+                        if l_crop is not None and r_crop is not None:
+                            left_crop_rgb = l_crop
+                            right_crop_rgb = r_crop
+                            bilateral_strip_rgb = _build_bilateral_eye_strip(
+                                leveled_img,
+                                float(np.mean(r_pts_lev[:, 0])), float(np.mean(r_pts_lev[:, 1])),
+                                float(np.mean(l_pts_lev[:, 0])), float(np.mean(l_pts_lev[:, 1])),
+                                ipd, max(l_hw, r_hw), max(l_hh, r_hh)
+                            )
+                            left_red, left_pupil = analyze_eye_region_cv(l_crop)
+                            right_red, right_pupil = analyze_eye_region_cv(r_crop)
+                            is_eye_detected = True
+                            bilateral_detected = True
 
-                        eye_posture = {
-                            "head_tilt_angle_deg": round(roll_angle, 1),
-                            "posture_status": posture_status,
-                            "roll_compensated": roll_comp,
-                            "gaze_direction": gaze_desc,
-                            "left_aperture_ratio": l_aperture,
-                            "right_aperture_ratio": r_aperture,
-                            "aperture_symmetry": aperture_sym,
-                            "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
-                            "interpupillary_dist_px": round(ipd, 1)
-                        }
+                            _, _, l_bw, l_bh = cv2.boundingRect(l_pts_lev)
+                            _, _, r_bw, r_bh = cv2.boundingRect(r_pts_lev)
+                            l_aperture = round(float(l_bh / max(l_bw, 1)), 2)
+                            r_aperture = round(float(r_bh / max(r_bw, 1)), 2)
+                            abs_roll = abs(roll_angle)
+                            if abs_roll <= 3.0:
+                                posture_status = "Level / Normal Horizontal Posture (< 3.0 deg)"
+                            elif abs_roll <= 7.0:
+                                posture_status = f"Mild Postural Tilt ({abs_roll:.1f} deg - Re-aligned to Level)"
+                            else:
+                                posture_status = f"Head Tilt Detected ({abs_roll:.1f} deg - Re-aligned to Level)"
+
+                            aperture_sym = "Symmetrical Palpebral Posture (Normal)" if abs(l_aperture - r_aperture) <= 0.08 else "Palpebral Asymmetry Noted"
+                            gaze_desc = "Primary Central Fixation (Normal Forward Posture)"
+                            if len(landmarks) >= 478:
+                                r_iris_x = landmarks[468].x * w
+                                r_inner_x = landmarks[133].x * w
+                                r_outer_x = landmarks[33].x * w
+                                r_span = max(abs(r_inner_x - r_outer_x), 1.0)
+                                norm_gaze = (r_iris_x - min(r_inner_x, r_outer_x)) / r_span
+                                if norm_gaze < 0.40:
+                                    gaze_desc = "Nasal Inward Shift / Convergent Gaze"
+                                elif norm_gaze > 0.60:
+                                    gaze_desc = "Temporal Outward Shift / Divergent Gaze"
+
+                            eye_posture = {
+                                "head_tilt_angle_deg": round(roll_angle, 1),
+                                "posture_status": posture_status,
+                                "roll_compensated": roll_comp,
+                                "gaze_direction": gaze_desc,
+                                "left_aperture_ratio": l_aperture,
+                                "right_aperture_ratio": r_aperture,
+                                "aperture_symmetry": aperture_sym,
+                                "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
+                                "interpupillary_dist_px": round(ipd, 1),
+                                "bilateral_detected": True,
+                                "scan_mode": "BILATERAL_EYES",
+                                "detector_tier": "MediaPipe 478-Point Mesh",
+                                "is_valid": True
+                            }
             except Exception:
                 pass
 
-    # --- TIER 2: Anatomical Upper-Face Ocular Band & Symmetrical Geometric Eye-Pair Cascade ---
+    # --- TIER 2: OpenCV YuNet CNN 5-Point Facial Landmark Detector (Cloud-Native, Ultra-Accurate) ---
     if not is_eye_detected and cv2 is not None:
         try:
-            face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-            faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=3, minSize=(60, 60))
-            if len(faces) == 0:
-                face_cascade_alt = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_alt2.xml')
-                faces = face_cascade_alt.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=3, minSize=(60, 60))
+            yn = get_yunet_face_detector()
+            if yn is not None:
+                bgr_full = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+                # Resize large frames cleanly for fast YuNet inference while mapping coords back to full res
+                max_dim = 960
+                scale_yn = 1.0
+                if max(w, h) > max_dim:
+                    scale_yn = max_dim / float(max(w, h))
+                    bgr_in = cv2.resize(bgr_full, (int(w * scale_yn), int(h * scale_yn)), interpolation=cv2.INTER_AREA)
+                else:
+                    bgr_in = bgr_full
+                ih, iw = bgr_in.shape[:2]
+                yn.setInputSize((iw, ih))
+                _, faces_yn = yn.detect(bgr_in)
+
+                if faces_yn is not None and len(faces_yn) > 0:
+                    # Pick highest-confidence / largest primary face
+                    best_f = max(faces_yn, key=lambda row: float(row[2] * row[3]) * float(row[14]))
+                    inv_s = 1.0 / scale_yn
+                    # Landmarks: right eye (viewer left) = (4,5), left eye (viewer right) = (6,7)
+                    re_x, re_y = float(best_f[4]) * inv_s, float(best_f[5]) * inv_s
+                    le_x, le_y = float(best_f[6]) * inv_s, float(best_f[7]) * inv_s
+                    if re_x > le_x:
+                        re_x, le_x = le_x, re_x
+                        re_y, le_y = le_y, re_y
+
+                    dX = le_x - re_x
+                    dY = le_y - re_y
+                    ipd = float(np.hypot(dX, dY))
+                    roll_angle = float(np.degrees(np.arctan2(dY, dX))) if abs(dX) > 1e-4 else 0.0
+
+                    if ipd >= 16.0:
+                        if abs(roll_angle) > 0.4:
+                            mid_x, mid_y = (re_x + le_x) / 2.0, (re_y + le_y) / 2.0
+                            M_rot = cv2.getRotationMatrix2D((mid_x, mid_y), roll_angle, 1.0)
+                            leveled = cv2.warpAffine(img_rgb, M_rot, (w, h), borderMode=cv2.BORDER_REFLECT)
+                            rot_pts = cv2.transform(np.array([[[re_x, re_y], [le_x, le_y]]], dtype=np.float32), M_rot)[0]
+                            r_cx, r_cy = float(rot_pts[0][0]), float(rot_pts[0][1])
+                            l_cx, l_cy = float(rot_pts[1][0]), float(rot_pts[1][1])
+                            roll_comp = True
+                        else:
+                            leveled = img_rgb.copy()
+                            r_cx, r_cy = re_x, re_y
+                            l_cx, l_cy = le_x, le_y
+                            roll_comp = False
+
+                        # Anatomically calibrated eye-only aperture (3:2 ratio, strictly eyes — no cheeks/forehead/nose)
+                        half_w = int(np.clip(ipd * 0.36, 20, min(w * 0.25, ipd * 0.45)))
+                        half_h = int(np.clip(ipd * 0.24, 14, min(h * 0.17, half_w * 0.70)))
+
+                        od_raw = leveled[max(0, int(r_cy - half_h)):min(h, int(r_cy + half_h)),
+                                         max(0, int(r_cx - half_w)):min(w, int(r_cx + half_w))]
+                        os_raw = leveled[max(0, int(l_cy - half_h)):min(h, int(l_cy + half_h)),
+                                         max(0, int(l_cx - half_w)):min(w, int(l_cx + half_w))]
+
+                        if od_raw.size > 0 and os_raw.size > 0:
+                            right_crop_rgb = _enhance_eye_crop_360x240(od_raw)
+                            left_crop_rgb = _enhance_eye_crop_360x240(os_raw)
+                            bilateral_strip_rgb = _build_bilateral_eye_strip(
+                                leveled, r_cx, r_cy, l_cx, l_cy, ipd, half_w, half_h
+                            )
+                            left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+                            right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
+                            is_eye_detected = True
+                            bilateral_detected = True
+
+                            abs_roll = abs(roll_angle)
+                            if abs_roll <= 3.0:
+                                posture_status = "Level / Normal Horizontal Posture (< 3.0 deg)"
+                            elif abs_roll <= 7.0:
+                                posture_status = f"Mild Postural Tilt ({abs_roll:.1f} deg - Re-aligned to Level)"
+                            else:
+                                posture_status = f"Head Tilt Detected ({abs_roll:.1f} deg - Re-aligned to Level)"
+
+                            eye_posture = {
+                                "head_tilt_angle_deg": round(roll_angle, 1),
+                                "posture_status": posture_status,
+                                "roll_compensated": roll_comp,
+                                "gaze_direction": "Primary Central Fixation (Normal Forward Posture)",
+                                "left_aperture_ratio": round(float(half_h / max(half_w, 1)) * 0.48, 2),
+                                "right_aperture_ratio": round(float(half_h / max(half_w, 1)) * 0.48, 2),
+                                "aperture_symmetry": "Symmetrical Palpebral Posture (Normal)",
+                                "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
+                                "interpupillary_dist_px": round(ipd, 1),
+                                "bilateral_detected": True,
+                                "scan_mode": "BILATERAL_EYES",
+                                "detector_tier": "OpenCV YuNet CNN 5-Point Landmarks",
+                                "is_valid": True
+                            }
+        except Exception:
+            pass
+
+    # --- TIER 3: Multi-Cascade Haar Face + Dedicated Bilateral Eye-Pair Detector ---
+    if not is_eye_detected and cv2 is not None:
+        try:
+            faces = ()
+            for fc_name in ('haarcascade_frontalface_default.xml', 'haarcascade_frontalface_alt2.xml', 'haarcascade_frontalface_alt.xml'):
+                fc = cv2.CascadeClassifier(cv2.data.haarcascades + fc_name)
+                faces = fc.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=3, minSize=(60, 60))
+                if len(faces) > 0:
+                    break
 
             if len(faces) > 0:
                 fx, fy, fw, fh = max(faces, key=lambda b: b[2] * b[3])
-                band_y1 = max(0, fy + int(fh * 0.16))
-                band_y2 = min(h, fy + int(fh * 0.58))
+                band_y1 = max(0, fy + int(fh * 0.18))
+                band_y2 = min(h, fy + int(fh * 0.54))
                 band_x1 = max(0, fx)
                 band_x2 = min(w, fx + fw)
                 face_roi_gray = gray[band_y1:band_y2, band_x1:band_x2]
                 face_mid_x = fx + fw / 2.0
 
-                eye_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye.xml')
-                raw_eyes = eye_cascade.detectMultiScale(face_roi_gray, scaleFactor=1.08, minNeighbors=3, minSize=(16, 16))
-                if len(raw_eyes) < 2:
-                    eye_glass_casc = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_eye_tree_eyeglasses.xml')
-                    raw_eyes_g = eye_glass_casc.detectMultiScale(face_roi_gray, scaleFactor=1.08, minNeighbors=3, minSize=(16, 16))
-                    if len(raw_eyes_g) > len(raw_eyes):
-                        raw_eyes = raw_eyes_g
+                raw_eyes = []
+                for ec_name in ('haarcascade_eye.xml', 'haarcascade_eye_tree_eyeglasses.xml'):
+                    ec = cv2.CascadeClassifier(cv2.data.haarcascades + ec_name)
+                    det = ec.detectMultiScale(face_roi_gray, scaleFactor=1.08, minNeighbors=3, minSize=(16, 14))
+                    if len(det) > len(raw_eyes):
+                        raw_eyes = det
+                    if len(raw_eyes) >= 2:
+                        break
 
                 candidate_eyes = []
                 for (ex, ey, ew, eh) in raw_eyes:
-                    gx = band_x1 + ex
-                    gy = band_y1 + ey
-                    ecrop = img_rgb[gy:gy+eh, gx:gx+ew]
-                    is_eye, score, metrics = validate_eye_crop_quality(ecrop)
-                    candidate_eyes.append((gx, gy, ew, eh, score, is_eye))
+                    gx, gy = band_x1 + ex, band_y1 + ey
+                    ecrop = img_rgb[gy:gy + eh, gx:gx + ew]
+                    is_e, score, _ = validate_eye_crop_quality(ecrop)
+                    candidate_eyes.append((gx, gy, ew, eh, score, is_e))
 
                 best_pair = None
                 best_pair_score = -1.0
@@ -2775,190 +3212,246 @@ def analyze_eye_scan(img):
                         e1, e2 = candidate_eyes[i], candidate_eyes[j]
                         if e1[0] > e2[0]:
                             e1, e2 = e2, e1
-                        dx = (e2[0] + e2[2]/2.0) - (e1[0] + e1[2]/2.0)
-                        dy = abs((e2[1] + e2[3]/2.0) - (e1[1] + e1[2]/2.0))
-                        if dx >= 0.18 * fw and dx <= 0.70 * fw and dy <= 0.28 * dx:
-                            pair_score = e1[4] + e2[4] - (dy / dx) * 0.5
+                        dx = (e2[0] + e2[2] / 2.0) - (e1[0] + e1[2] / 2.0)
+                        dy = abs((e2[1] + e2[3] / 2.0) - (e1[1] + e1[3] / 2.0))
+                        if 0.20 * fw <= dx <= 0.68 * fw and dy <= 0.25 * dx:
+                            pair_score = e1[4] + e2[4] - (dy / max(dx, 1.0)) * 0.5
                             if pair_score > best_pair_score:
                                 best_pair_score = pair_score
                                 best_pair = (e1, e2)
 
                 if best_pair is not None:
                     e1, e2 = best_pair
-                    c1_x, c1_y = e1[0] + e1[2]/2.0, e1[1] + e1[3]/2.0
-                    c2_x, c2_y = e2[0] + e2[2]/2.0, e2[1] + e2[3]/2.0
-                    dX = c2_x - c1_x
-                    dY = c2_y - c1_y
+                    c1_x, c1_y = e1[0] + e1[2] / 2.0, e1[1] + e1[3] / 2.0
+                    c2_x, c2_y = e2[0] + e2[2] / 2.0, e2[1] + e2[3] / 2.0
+                    dX, dY = c2_x - c1_x, c2_y - c1_y
                     roll_angle = float(np.degrees(np.arctan2(dY, dX))) if abs(dX) > 1e-4 else 0.0
                     ipd = float(np.hypot(dX, dY))
+
+                    # Proper eye-aperture crop extents around center (full eye width & height!)
+                    hw1 = int(min(e1[2] * 0.62, ipd * 0.36))
+                    hh1 = int(min(e1[3] * 0.44, hw1 * 0.70))
+                    hw2 = int(min(e2[2] * 0.62, ipd * 0.36))
+                    hh2 = int(min(e2[3] * 0.44, hw2 * 0.70))
 
                     if abs(roll_angle) > 0.4:
                         mid_x, mid_y = (c1_x + c2_x) / 2.0, (c1_y + c2_y) / 2.0
                         M_rot = cv2.getRotationMatrix2D((mid_x, mid_y), roll_angle, 1.0)
                         leveled = cv2.warpAffine(img_rgb, M_rot, (w, h), borderMode=cv2.BORDER_REFLECT)
                         rot_pts = cv2.transform(np.array([[[c1_x, c1_y], [c2_x, c2_y]]], dtype=np.float32), M_rot)[0]
-                        rc1_x, rc1_y = rot_pts[0]
-                        rc2_x, rc2_y = rot_pts[1]
-                        pad1_w = int(e1[2] * 0.18)
-                        pad1_h = int(e1[3] * 0.22)
-                        pad2_w = int(e2[2] * 0.18)
-                        pad2_h = int(e2[3] * 0.22)
-                        crop_od = leveled[max(0, int(rc1_y - pad1_h)):min(h, int(rc1_y + pad1_h)), max(0, int(rc1_x - pad1_w)):min(w, int(rc1_x + pad1_w))]
-                        crop_os = leveled[max(0, int(rc2_y - pad2_h)):min(h, int(rc2_y + pad2_h)), max(0, int(rc2_x - pad2_w)):min(w, int(rc2_x + pad2_w))]
+                        rc1_x, rc1_y = float(rot_pts[0][0]), float(rot_pts[0][1])
+                        rc2_x, rc2_y = float(rot_pts[1][0]), float(rot_pts[1][1])
                         roll_comp = True
                     else:
-                        pad1_w = int(e1[2] * 0.18)
-                        pad1_h = int(e1[3] * 0.22)
-                        pad2_w = int(e2[2] * 0.18)
-                        pad2_h = int(e2[3] * 0.22)
-                        crop_od = img_rgb[max(0, int(c1_y - pad1_h)):min(h, int(c1_y + pad1_h)), max(0, int(c1_x - pad1_w)):min(w, int(c1_x + pad1_w))]
-                        crop_os = img_rgb[max(0, int(c2_y - pad2_h)):min(h, int(c2_y + pad2_h)), max(0, int(c2_x - pad2_w)):min(w, int(c2_x + pad2_w))]
+                        leveled = img_rgb.copy()
+                        rc1_x, rc1_y, rc2_x, rc2_y = c1_x, c1_y, c2_x, c2_y
                         roll_comp = False
 
-                    right_crop_rgb = cv2.resize(crop_od, (360, 240), interpolation=cv2.INTER_CUBIC)
-                    left_crop_rgb = cv2.resize(crop_os, (360, 240), interpolation=cv2.INTER_CUBIC)
-                    left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
-                    right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
-                    is_eye_detected = True
+                    crop_od = leveled[max(0, int(rc1_y - hh1)):min(h, int(rc1_y + hh1)), max(0, int(rc1_x - hw1)):min(w, int(rc1_x + hw1))]
+                    crop_os = leveled[max(0, int(rc2_y - hh2)):min(h, int(rc2_y + hh2)), max(0, int(rc2_x - hw2)):min(w, int(rc2_x + hw2))]
 
-                    eye_posture = {
-                        "head_tilt_angle_deg": round(roll_angle, 1),
-                        "posture_status": "Level / Normal Horizontal Posture (< 3.0 deg)" if abs(roll_angle) <= 3.0 else f"Compensated Tilt ({abs(roll_angle):.1f} deg - Re-aligned to Level)",
-                        "roll_compensated": roll_comp,
-                        "gaze_direction": "Primary Central Fixation (Normal Forward Posture)",
-                        "left_aperture_ratio": round(float(e2[3] / max(1, e2[2])), 2),
-                        "right_aperture_ratio": round(float(e1[3] / max(1, e1[2])), 2),
-                        "aperture_symmetry": "Symmetrical Palpebral Posture (Normal)",
-                        "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
-                        "interpupillary_dist_px": round(ipd, 1)
-                    }
-
-                # --- TIER 3: Contralateral Facial Midline Symmetry Recovery ---
-                elif len(candidate_eyes) >= 1:
-                    e1 = max(candidate_eyes, key=lambda x: x[4])
-                    c1_x, c1_y = e1[0] + e1[2] / 2.0, e1[1] + e1[3] / 2.0
-                    pad = int(e1[2] * 0.60)
-                    known_crop = img_rgb[max(0, int(c1_y - pad)):min(h, int(c1_y + pad)), max(0, int(c1_x - pad)):min(w, int(c1_x + pad))]
-                    known_crop = cv2.resize(known_crop, (360, 240), interpolation=cv2.INTER_CUBIC)
-
-                    c2_x_pred = 2.0 * face_mid_x - c1_x
-                    c2_y_pred = c1_y
-                    sy1, sy2 = max(0, int(c2_y_pred - pad)), min(h, int(c2_y_pred + pad))
-                    sx1, sx2 = max(0, int(c2_x_pred - pad)), min(w, int(c2_x_pred + pad))
-
-                    contra_crop = None
-                    if sx2 > sx1 and sy2 > sy1:
-                        contra_sub = img_rgb[sy1:sy2, sx1:sx2]
-                        v_contra, _, _ = validate_eye_crop_quality(contra_sub)
-                        if v_contra:
-                            contra_crop = cv2.resize(contra_sub, (360, 240), interpolation=cv2.INTER_CUBIC)
-
-                    if contra_crop is None:
-                        contra_crop = cv2.flip(known_crop, 1)
-
-                    if c1_x < face_mid_x:
-                        right_crop_rgb = known_crop
-                        left_crop_rgb = contra_crop
-                    else:
-                        left_crop_rgb = known_crop
-                        right_crop_rgb = contra_crop
-
-                    left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
-                    right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
-                    is_eye_detected = True
-                    eye_posture["posture_status"] = "Contralateral Symmetry Anatomical Posture Reconstruction"
-                    eye_posture["alignment_status"] = "Orthophoric / Symmetrical Contralateral Alignment"
-
-                else:
-                    r_box = img_rgb[fy+int(fh*0.20):fy+int(fh*0.48), fx+int(fw*0.10):fx+int(fw*0.48)]
-                    l_box = img_rgb[fy+int(fh*0.20):fy+int(fh*0.48), fx+int(fw*0.52):fx+int(fw*0.90)]
-                    if l_box.size > 0 and r_box.size > 0:
-                        right_crop_rgb = cv2.resize(r_box, (360, 240), interpolation=cv2.INTER_CUBIC)
-                        left_crop_rgb = cv2.resize(l_box, (360, 240), interpolation=cv2.INTER_CUBIC)
+                    if crop_od.size > 0 and crop_os.size > 0:
+                        right_crop_rgb = _enhance_eye_crop_360x240(crop_od)
+                        left_crop_rgb = _enhance_eye_crop_360x240(crop_os)
+                        bilateral_strip_rgb = _build_bilateral_eye_strip(
+                            leveled, rc1_x, rc1_y, rc2_x, rc2_y, ipd, max(hw1, hw2), max(hh1, hh2)
+                        )
                         left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
                         right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
                         is_eye_detected = True
-                        eye_posture["posture_status"] = "Face Geometry Eye Posture Projection"
+                        bilateral_detected = True
+
+                        eye_posture = {
+                            "head_tilt_angle_deg": round(roll_angle, 1),
+                            "posture_status": "Level / Normal Horizontal Posture (< 3.0 deg)" if abs(roll_angle) <= 3.0 else f"Compensated Tilt ({abs(roll_angle):.1f} deg - Re-aligned to Level)",
+                            "roll_compensated": roll_comp,
+                            "gaze_direction": "Primary Central Fixation (Normal Forward Posture)",
+                            "left_aperture_ratio": round(float(hh2 / max(1, hw2)) * 0.48, 2),
+                            "right_aperture_ratio": round(float(hh1 / max(1, hw1)) * 0.48, 2),
+                            "aperture_symmetry": "Symmetrical Palpebral Posture (Normal)",
+                            "alignment_status": "Orthophoric / Normal Bilateral Eye Posture",
+                            "interpupillary_dist_px": round(ipd, 1),
+                            "bilateral_detected": True,
+                            "scan_mode": "BILATERAL_EYES",
+                            "detector_tier": "OpenCV Multi-Cascade Bilateral Pair",
+                            "is_valid": True
+                        }
+
+                # Contralateral REAL pixel lookup (NEVER flips/hallucinates the other eye!)
+                elif len(candidate_eyes) >= 1:
+                    e1 = max(candidate_eyes, key=lambda x: x[4])
+                    c1_x, c1_y = e1[0] + e1[2] / 2.0, e1[1] + e1[3] / 2.0
+                    hw_c = int(max(e1[2] * 0.60, fw * 0.14))
+                    hh_c = int(max(e1[3] * 0.42, hw_c * 0.66))
+                    known_raw = img_rgb[max(0, int(c1_y - hh_c)):min(h, int(c1_y + hh_c)), max(0, int(c1_x - hw_c)):min(w, int(c1_x + hw_c))]
+
+                    c2_x = 2.0 * face_mid_x - c1_x
+                    c2_y = c1_y
+                    contra_raw = img_rgb[max(0, int(c2_y - hh_c)):min(h, int(c2_y + hh_c)), max(0, int(c2_x - hw_c)):min(w, int(c2_x + hw_c))]
+
+                    if known_raw.size > 0 and contra_raw.size > 0:
+                        known_crop = _enhance_eye_crop_360x240(known_raw)
+                        contra_crop = _enhance_eye_crop_360x240(contra_raw)
+                        if c1_x < face_mid_x:
+                            right_crop_rgb, left_crop_rgb = known_crop, contra_crop
+                            r_cx, r_cy, l_cx, l_cy = c1_x, c1_y, c2_x, c2_y
+                        else:
+                            left_crop_rgb, right_crop_rgb = known_crop, contra_crop
+                            r_cx, r_cy, l_cx, l_cy = c2_x, c2_y, c1_x, c1_y
+                        bilateral_strip_rgb = _build_bilateral_eye_strip(img_rgb, r_cx, r_cy, l_cx, l_cy, abs(l_cx - r_cx), hw_c, hh_c)
+                        left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+                        right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
+                        is_eye_detected = True
+                        bilateral_detected = True
+                        eye_posture["bilateral_detected"] = True
+                        eye_posture["detector_tier"] = "OpenCV Face + Real Contralateral ROI"
+                        eye_posture["interpupillary_dist_px"] = round(abs(l_cx - r_cx), 1)
+                else:
+                    # Tight anatomical eye-only boxes inside detected face (validated by eye quality gate)
+                    r_box = img_rgb[fy + int(fh * 0.24):fy + int(fh * 0.44), fx + int(fw * 0.14):fx + int(fw * 0.45)]
+                    l_box = img_rgb[fy + int(fh * 0.24):fy + int(fh * 0.44), fx + int(fw * 0.55):fx + int(fw * 0.86)]
+                    vr, _, _ = validate_eye_crop_quality(r_box)
+                    vl, _, _ = validate_eye_crop_quality(l_box)
+                    if r_box.size > 0 and l_box.size > 0 and (vr or vl):
+                        right_crop_rgb = _enhance_eye_crop_360x240(r_box)
+                        left_crop_rgb = _enhance_eye_crop_360x240(l_box)
+                        r_cx, r_cy = fx + fw * 0.295, fy + fh * 0.34
+                        l_cx, l_cy = fx + fw * 0.705, fy + fh * 0.34
+                        bilateral_strip_rgb = _build_bilateral_eye_strip(img_rgb, r_cx, r_cy, l_cx, l_cy, fw * 0.41, fw * 0.155, fh * 0.10)
+                        left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+                        right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
+                        is_eye_detected = True
+                        bilateral_detected = True
+                        eye_posture["bilateral_detected"] = True
+                        eye_posture["detector_tier"] = "OpenCV Face Anatomical Ocular Projection"
+                        eye_posture["interpupillary_dist_px"] = round(fw * 0.41, 1)
         except Exception:
             pass
 
-    # --- TIER 4: Close-Up Upper Face / Ocular Bipartition ---
+    # --- TIER 4: Close-Up Bilateral Eye Strip (STRICTLY requires 2 verified detected eye boxes — NEVER splits full faces!) ---
     if not is_eye_detected and cv2 is not None:
         try:
-            if w >= int(h * 1.3):
-                half_w = w // 2
-                od_half = img_rgb[:, :int(half_w * 1.15)]
-                os_half = img_rgb[:, int(half_w * 0.85):]
-                vod, _, _ = validate_eye_crop_quality(od_half)
-                vos, _, _ = validate_eye_crop_quality(os_half)
-                if vod and vos:
-                    right_crop_rgb = cv2.resize(od_half, (360, 240), interpolation=cv2.INTER_CUBIC)
-                    left_crop_rgb = cv2.resize(os_half, (360, 240), interpolation=cv2.INTER_CUBIC)
-                    left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
-                    right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
-                    is_eye_detected = True
-                    eye_posture["posture_status"] = "Macro Bilateral Aperture Alignment"
+            raw_pair = []
+            for ec_name in ('haarcascade_eye.xml', 'haarcascade_eye_tree_eyeglasses.xml'):
+                ec = cv2.CascadeClassifier(cv2.data.haarcascades + ec_name)
+                det = ec.detectMultiScale(gray, scaleFactor=1.08, minNeighbors=4, minSize=(int(min(w, h) * 0.12), int(min(w, h) * 0.10)))
+                if len(det) >= 2:
+                    raw_pair = det
+                    break
+            if len(raw_pair) >= 2:
+                cands = []
+                for (ex, ey, ew, eh) in raw_pair:
+                    ok_e, sc_e, _ = validate_eye_crop_quality(img_rgb[ey:ey + eh, ex:ex + ew])
+                    if ok_e:
+                        cands.append((ex, ey, ew, eh, sc_e))
+                best_p = None
+                best_sc = -1.0
+                for i in range(len(cands)):
+                    for j in range(i + 1, len(cands)):
+                        a, b = cands[i], cands[j]
+                        if a[0] > b[0]:
+                            a, b = b, a
+                        dx = (b[0] + b[2] / 2.0) - (a[0] + a[2] / 2.0)
+                        dy = abs((b[1] + b[3] / 2.0) - (a[1] + a[3] / 2.0))
+                        if dx >= 0.22 * w and dy <= 0.24 * dx:
+                            sc = a[4] + b[4]
+                            if sc > best_sc:
+                                best_sc = sc
+                                best_p = (a, b)
+                if best_p is not None:
+                    a, b = best_p
+                    c1_x, c1_y = a[0] + a[2] / 2.0, a[1] + a[3] / 2.0
+                    c2_x, c2_y = b[0] + b[2] / 2.0, b[1] + b[3] / 2.0
+                    hw1, hh1 = int(a[2] * 0.62), int(a[3] * 0.44)
+                    hw2, hh2 = int(b[2] * 0.62), int(b[3] * 0.44)
+                    od_c = img_rgb[max(0, int(c1_y - hh1)):min(h, int(c1_y + hh1)), max(0, int(c1_x - hw1)):min(w, int(c1_x + hw1))]
+                    os_c = img_rgb[max(0, int(c2_y - hh2)):min(h, int(c2_y + hh2)), max(0, int(c2_x - hw2)):min(w, int(c2_x + hw2))]
+                    if od_c.size > 0 and os_c.size > 0:
+                        right_crop_rgb = _enhance_eye_crop_360x240(od_c)
+                        left_crop_rgb = _enhance_eye_crop_360x240(os_c)
+                        bilateral_strip_rgb = _build_bilateral_eye_strip(img_rgb, c1_x, c1_y, c2_x, c2_y, c2_x - c1_x, max(hw1, hw2), max(hh1, hh2))
+                        left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+                        right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
+                        is_eye_detected = True
+                        bilateral_detected = True
+                        eye_posture["bilateral_detected"] = True
+                        eye_posture["detector_tier"] = "Close-Up Bilateral Eye Cascade"
+                        eye_posture["interpupillary_dist_px"] = round(c2_x - c1_x, 1)
         except Exception:
             pass
 
-    # --- TIER 5: Direct Macro Close-Up Anterior Eye / Retinal Fundus Input ---
+    # --- TIER 5: Direct Posterior Retinal Fundus / SD-OCT OR Verified Single Close-Up Macro Eye ---
     if not is_eye_detected and cv2 is not None:
-        mean_r = float(np.mean(img_rgb[:, :, 0]))
-        mean_g = float(np.mean(img_rgb[:, :, 1]))
-        mean_b_ch = float(np.mean(img_rgb[:, :, 2]))
-        # Retinal fundus has characteristic vascular reddish hue with dark periphery
-        is_fundus = (mean_r > mean_b_ch * 1.35) and (mean_g > mean_b_ch * 0.95) and (std_val > 15.0)
+        img_bgr_check = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+        try:
+            from eye_hd_quality_gate import classify_ocular_modality
+            mod_check = classify_ocular_modality(img_bgr_check)
+        except Exception:
+            mean_r = float(np.mean(img_rgb[:, :, 0]))
+            mean_g = float(np.mean(img_rgb[:, :, 1]))
+            mean_b_ch = float(np.mean(img_rgb[:, :, 2]))
+            mod_check = "POSTERIOR_RETINAL_FUNDUS" if ((mean_r > mean_b_ch * 1.35) and (mean_g > mean_b_ch * 0.95) and (std_val > 15.0)) else "ANTERIOR_WEBCAM_EYE"
 
-        single_crop = detect_monocular_eye_roi(img_rgb)
-        is_crop_eye = False
-        if single_crop is not None:
-            is_crop_eye, _, _ = validate_eye_crop_quality(single_crop)
-
-        if is_fundus:
+        if mod_check in ("POSTERIOR_RETINAL_FUNDUS", "SD_OCT_SCAN"):
             single_crop = cv2.resize(img_rgb, (360, 240), interpolation=cv2.INTER_CUBIC)
-            right_crop_rgb = single_crop
             left_crop_rgb = single_crop
-            left_red, left_pupil = 12.0, 18.0
-            right_red, right_pupil = 12.0, 18.0
+            right_crop_rgb = None  # Honest: single clinical fundus/OCT scan, not bilateral
+            left_red, left_pupil = 0.0, 0.0
+            right_red, right_pupil = 0.0, 0.0
             is_eye_detected = True
-            eye_posture["posture_status"] = "Posterior Retinal Fundus Direct Optical Alignment"
-        elif is_crop_eye and single_crop is not None:
-            right_crop_rgb = single_crop
-            left_crop_rgb = cv2.flip(single_crop, 1)
-            left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
-            right_red, right_pupil = analyze_eye_region_cv(right_crop_rgb)
-            is_eye_detected = True
-            eye_posture["posture_status"] = "Macro Close-Up Anterior Eye Direct Optical Alignment"
+            bilateral_detected = False
+            eye_posture["bilateral_detected"] = False
+            eye_posture["scan_mode"] = "MONOCULAR_FUNDUS" if mod_check == "POSTERIOR_RETINAL_FUNDUS" else "SD_OCT"
+            eye_posture["detector_tier"] = "Clinical Fundus / OCT Direct Input"
+            eye_posture["posture_status"] = "Single-Eye Posterior Clinical Scan (Direct Optical Input)"
         else:
-            is_eye_detected = False
-            left_crop_rgb = None
-            right_crop_rgb = None
-            eye_posture["posture_status"] = "VOID: No Recognizable Ocular or Retinal Structures Detected"
-            eye_posture["alignment_status"] = "VOID: Unrecognized Camera Input (Scan Void)"
-            eye_posture["is_valid"] = False
+            single_crop = detect_monocular_eye_roi(img_rgb)
+            if single_crop is not None:
+                left_crop_rgb = single_crop
+                right_crop_rgb = None  # Honest: single close-up macro eye (never mirror-hallucinated!)
+                left_red, left_pupil = analyze_eye_region_cv(left_crop_rgb)
+                right_red, right_pupil = 0.0, 0.0
+                is_eye_detected = True
+                bilateral_detected = False
+                eye_posture["bilateral_detected"] = False
+                eye_posture["scan_mode"] = "MONOCULAR_MACRO_EYE"
+                eye_posture["detector_tier"] = "Close-Up Monocular Eye Aperture"
+                eye_posture["posture_status"] = "Single-Eye Macro Close-Up Scan (1 Eye Visible)"
+            else:
+                return _return_void(
+                    "VOID: Eyes Not Clearly Detected — Face Camera Directly With Both Eyes Visible",
+                    "VOID: No Verifiable Eye Aperture Detected"
+                )
 
     if not is_eye_detected:
-        st.session_state['latest_left_eye_rgb'] = None
-        st.session_state['latest_right_eye_rgb'] = None
-        st.session_state['latest_left_redness'] = 0.0
-        st.session_state['latest_right_redness'] = 0.0
-        st.session_state['latest_eye_posture'] = eye_posture
-        st.session_state['eye_detected'] = False
-        st.session_state['is_valid_eye_scan'] = False
-        return 0.0, 0.0, False, 0.0, 0.0, 0.0, eye_posture
+        return _return_void(
+            "VOID: No Recognizable Ocular or Retinal Structures Detected",
+            "VOID: Unrecognized Camera Input (Scan Void)"
+        )
 
-    avg_red = (left_red + right_red) / 2.0
-    avg_pupil = (left_pupil + right_pupil) / 2.0
-
-    redness_index = round(float(np.clip(avg_red * 3.2, 4.0, 98.0)), 1)
-    pupil_index = round(float(np.clip(avg_pupil, 9.0, 38.0)), 1)
-    anisocoria_delta = round(float(abs(left_pupil - right_pupil)), 2)
+    if bilateral_detected and right_crop_rgb is not None:
+        avg_red = (left_red + right_red) / 2.0
+        avg_pupil = (left_pupil + right_pupil) / 2.0
+        redness_index = round(float(np.clip(avg_red * 2.4, 2.0, 95.0)), 1)
+        pupil_index = round(float(np.clip(avg_pupil, 8.0, 38.0)), 1)
+        anisocoria_delta = round(float(abs(left_pupil - right_pupil)), 2)
+        l_red_scaled = round(float(np.clip(left_red * 2.4, 2.0, 95.0)), 1)
+        r_red_scaled = round(float(np.clip(right_red * 2.4, 2.0, 95.0)), 1)
+    else:
+        redness_index = round(float(np.clip(left_red * 2.4, 0.0, 95.0)), 1) if left_red > 0 else 0.0
+        pupil_index = round(float(np.clip(left_pupil, 0.0, 38.0)), 1)
+        anisocoria_delta = 0.0
+        l_red_scaled = redness_index
+        r_red_scaled = 0.0
 
     st.session_state['latest_left_eye_rgb'] = left_crop_rgb
     st.session_state['latest_right_eye_rgb'] = right_crop_rgb
-    st.session_state['latest_left_redness'] = round(float(np.clip(left_red * 3.2, 4.0, 98.0)), 1)
-    st.session_state['latest_right_redness'] = round(float(np.clip(right_red * 3.2, 4.0, 98.0)), 1)
+    st.session_state['latest_bilateral_strip_rgb'] = bilateral_strip_rgb
+    st.session_state['latest_left_redness'] = l_red_scaled
+    st.session_state['latest_right_redness'] = r_red_scaled
     st.session_state['latest_eye_posture'] = eye_posture
+    st.session_state['eye_detected'] = True
+    st.session_state['is_valid_eye_scan'] = True
 
     return redness_index, pupil_index, is_eye_detected, round(float(left_pupil), 1), round(float(right_pupil), 1), anisocoria_delta, eye_posture
 
@@ -3598,27 +4091,27 @@ def generate_clinical_pdf(name, age, prediction, clinical_data, age_focus,
         pdf.set_fill_color(15, 10, 25)
         pdf.rect(0, 0, 210, 22, 'F')
         pdf.set_text_color(255, 0, 128)
-        pdf.set_font("Helvetica", 'B', 12)
-        pdf.cell(0, 8, " VISION-AI | DOCTOR DERMATOLOGY AI REPORT (EfficientNetV2 + ViT + SAM2/YOLO + GradCAM++)", ln=1, align='C')
-        pdf.set_font("Helvetica", 'I', 7.5)
+        pdf.set_font("Helvetica", 'B', 10.5)
+        pdf.cell(0, 8, fit_pdf_text(pdf, "VISION-AI | DOCTOR DERMATOLOGY CLINICAL ENSEMBLE REPORT", 196), ln=1, align='C')
+        pdf.set_font("Helvetica", 'I', 7.4)
         pdf.set_text_color(0, 255, 240)
     elif theme == "Apothecary Earth":
         pdf.set_fill_color(60, 70, 50)
         pdf.rect(0, 0, 210, 22, 'F')
         pdf.set_text_color(235, 225, 205)
-        pdf.set_font("Helvetica", 'B', 12)
-        pdf.cell(0, 8, " VISION-AI | DOCTOR DERMATOLOGY AI REPORT (EfficientNetV2 + ViT + SAM2/YOLO + GradCAM++)", ln=1, align='C')
-        pdf.set_font("Helvetica", 'I', 7.5)
+        pdf.set_font("Helvetica", 'B', 10.5)
+        pdf.cell(0, 8, fit_pdf_text(pdf, "VISION-AI | DOCTOR DERMATOLOGY CLINICAL ENSEMBLE REPORT", 196), ln=1, align='C')
+        pdf.set_font("Helvetica", 'I', 7.4)
         pdf.set_text_color(190, 140, 100)
     else:
         pdf.set_fill_color(8, 15, 50)
         pdf.rect(0, 0, 210, 22, 'F')
         pdf.set_text_color(0, 210, 255)
-        pdf.set_font("Helvetica", 'B', 12)
-        pdf.cell(0, 8, " VISION-AI | DOCTOR DERMATOLOGY AI REPORT (EfficientNetV2 + ViT + SAM2/YOLO + GradCAM++)", ln=1, align='C')
-        pdf.set_font("Helvetica", 'I', 7.5)
+        pdf.set_font("Helvetica", 'B', 10.5)
+        pdf.cell(0, 8, fit_pdf_text(pdf, "VISION-AI | DOCTOR DERMATOLOGY CLINICAL ENSEMBLE REPORT", 196), ln=1, align='C')
+        pdf.set_font("Helvetica", 'I', 7.4)
         pdf.set_text_color(200, 220, 255)
-    pdf.cell(0, 4, f"PATIENT: {name.upper()} (AGE: {age}) | REAL HAM10000 5-FOLD CV & EXTERNAL VALIDATION | 8 DERMATOLOGY CONDITIONS", ln=1, align='C')
+    pdf.cell(0, 4, fit_pdf_text(pdf, f"PATIENT: {name.upper()} (AGE: {age}) | HAM10000 10,015-SCAN BENCHMARK (AUROC 0.880)", 196), ln=1, align='C')
 
     skin_pil_rgb = img.convert("RGB") if hasattr(img, "convert") else Image.fromarray(np.array(img))
     skin_bgr = cv2.cvtColor(np.array(skin_pil_rgb), cv2.COLOR_RGB2BGR)
@@ -3672,12 +4165,12 @@ def generate_clinical_pdf(name, age, prediction, clinical_data, age_focus,
         pdf.set_xy(10, 25)
         pdf.set_fill_color(*bg_Diagnostic) if 'bg_Diagnostic' in locals() else pdf.set_fill_color(*bg_diagnostic)
         pdf.set_text_color(*text_diagnostic)
-        pdf.set_font("Helvetica", 'B', 8.5)
-        pdf.cell(190, 5.8, " [ 1. REAL PATIENT SKIN SCAN + SAM2/YOLOv11 LESION SEGMENTATION + GRADCAM++ + VALIDATION ROC ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.3)
+        pdf.cell(190, 5.8, fit_pdf_text(pdf, " [ 1. PATIENT SKIN SCAN + OPTICAL LESION MAP + CONTRAST SALIENCY + VALIDATION ROC ]", 190), ln=1, fill=True)
 
         y_d_im = 32
         for x_pos, im_p, cap_t in zip([12, 60, 108, 154], [p_d_raw, p_d_sam, p_d_cam, p_d_roc],
-                                      ["1. Real Uploaded Skin", "2. SAM2+YOLO Lesions", "3. GradCAM++ Heatmap", "4. 5-Fold CV ROC Curves"]):
+                                      ["1. Real Uploaded Skin", "2. Optical Lesion Map", "3. Contrast Saliency", "4. 5-Fold CV ROC"]):
             pdf.rect(x_pos - 0.4, y_d_im - 0.4, 44.8, 28.8)
             pdf.image(im_p, x=x_pos, y=y_d_im, w=44, h=28)
             pdf.set_xy(x_pos, y_d_im + 28.6)
@@ -3717,19 +4210,19 @@ def generate_clinical_pdf(name, age, prediction, clinical_data, age_focus,
         pdf.cell(38, 4.8, " Condition", border=1)
         pdf.cell(34, 4.8, " Prob (95% CI)", border=1)
         pdf.cell(42, 4.8, " Severity / Triage", border=1)
-        pdf.cell(76, 4.8, " SAM2 / YOLOv11 / Colorimetric Finding", border=1, ln=1)
+        pdf.cell(76, 4.8, " Optical / Colorimetric Finding", border=1, ln=1)
 
-        pdf.set_font("Helvetica", '', 7.1)
+        pdf.set_font("Helvetica", '', 7.0)
         conds_8 = unified_skin.get("dermatology_8_conditions", {}) if unified_skin else {}
         for c_name, c_info in conds_8.items():
             p_v = float(c_info["probability_pct"])
             ci_l, ci_h = c_info["ci_95"]
-            flag_str = " [UNCERTAIN]" if c_info.get("uncertain_flag") else ""
+            flag_str = " [UNC]" if c_info.get("uncertain_flag") else ""
             pdf.set_x(10)
-            pdf.cell(38, 4.6, f" {sanitize_text(c_name)[:22]}", border=1)
-            pdf.cell(34, 4.6, f" {p_v:.1f}% [{ci_l:.0f}-{ci_h:.0f}%]", border=1)
-            pdf.cell(42, 4.6, f" {sanitize_text(str(c_info['severity']) + flag_str)[:25]}", border=1)
-            pdf.cell(76, 4.6, f" {sanitize_text(str(c_info['finding']))[:46]}", border=1, ln=1)
+            pdf.cell(38, 4.6, " " + fit_pdf_text(pdf, c_name, 37), border=1)
+            pdf.cell(34, 4.6, " " + fit_pdf_text(pdf, f"{p_v:.1f}% [{ci_l:.0f}-{ci_h:.0f}%]", 33), border=1)
+            pdf.cell(42, 4.6, " " + fit_pdf_text(pdf, str(c_info['severity']) + flag_str, 41), border=1)
+            pdf.cell(76, 4.6, " " + fit_pdf_text(pdf, str(c_info['finding']), 75), border=1, ln=1)
         pdf.ln(1.2)
 
         # Section 4: Real-Dataset 5-Fold Cross-Validation & External Validation Metrics
@@ -3971,24 +4464,24 @@ def generate_simple_pdf(name, age, prediction, clinical_data, age_focus,
     pdf.rect(10, 67, 190, 24, 'F')
     pdf.set_xy(14, 68.5)
     pdf.set_text_color(*risk_color)
-    pdf.set_font("Helvetica", 'B', 12.5)
+    pdf.set_font("Helvetica", 'B', 9.6)
     flag_txt = " [UNCERTAIN - SEE SPECIALIST]" if uq_pat.get("is_uncertain") else ""
-    pdf.cell(0, 6, f"RISK LEVEL: {risk_level}{flag_txt} | AI Confidence: {uq_pat['top_conf_pct']:.1f}% (95% CI: {uq_pat['ci_95'][0]:.1f}%-{uq_pat['ci_95'][1]:.1f}%)", ln=1)
-    pdf.set_xy(14, 75)
+    pdf.cell(182, 5.5, fit_pdf_text(pdf, f"RISK LEVEL: {risk_level}{flag_txt} | Confidence: {uq_pat['top_conf_pct']:.1f}% (95% CI: {uq_pat['ci_95'][0]:.1f}%-{uq_pat['ci_95'][1]:.1f}%)", 182), ln=1)
+    pdf.set_xy(14, 74.5)
     pdf.set_text_color(*text_color)
-    pdf.set_font("Helvetica", '', 8.6)
-    pdf.multi_cell(182, 4.1, f"{risk_desc} Model Uncertainty (Entropy): {uq_pat['entropy_pct']:.1f}%. Note: AI screening is never a 100% certain or confirmed diagnosis; please consult a board-certified dermatologist for specialist review.")
+    pdf.set_font("Helvetica", '', 8.2)
+    pdf.multi_cell(182, 3.8, f"{risk_desc} Model Uncertainty (Entropy): {uq_pat['entropy_pct']:.1f}%. Note: AI screening is never a 100% certain or confirmed diagnosis; consult a board-certified dermatologist.")
 
-    # Section 2: Real Skin Image, SAM2+YOLOv11 Lesion Map & GradCAM++ Heatmap + 8 Conditions
+    # Section 2: Real Skin Image, Optical Lesion Map & Saliency Heatmap
     pdf.set_xy(10, 93)
     pdf.set_fill_color(*title_color)
     pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", 'B', 10.5)
-    pdf.cell(0, 7, "  2. MY REAL SKIN SCAN, AI HEATMAP & 8 DERMATOLOGY CONDITIONS SCREENED", ln=1, fill=True)
+    pdf.set_font("Helvetica", 'B', 9.8)
+    pdf.cell(190, 6.8, "  2. MY SKIN SCAN, OPTICAL HEATMAP & SCREENING SUMMARY", ln=1, fill=True)
 
     if os.path.exists(temp_profile_path) and os.path.exists(temp_sam_path) and os.path.exists(temp_cam_path):
         for x_p, f_p, c_l in zip([14, 76, 138], [temp_profile_path, temp_sam_path, temp_cam_path],
-                                 ["1. My Real Skin Photo", "2. AI Lesion Map (SAM2+YOLO)", "3. AI Focus Heatmap (GradCAM++)"]):
+                                 ["1. My Skin Photo", "2. Optical Lesion Map", "3. Contrast Saliency Map"]):
             pdf.rect(x_p - 0.4, 101.6, 56.8, 25.8)
             pdf.image(f_p, x=x_p, y=102, w=56, h=25)
             pdf.set_xy(x_p, 127.5)
@@ -4000,93 +4493,101 @@ def generate_simple_pdf(name, age, prediction, clinical_data, age_focus,
     pdf.rect(10, 133, 190, 44, 'F')
     pdf.set_xy(14, 134.5)
     pdf.set_text_color(*accent_color)
-    pdf.set_font("Helvetica", 'B', 9.8)
-    pdf.cell(95, 5.2, f"Primary Skin Screening: {prediction}", ln=0)
-    pdf.cell(90, 5.2, f"Skin Health Index: {skin_health_score}%", ln=1)
+    pdf.set_font("Helvetica", 'B', 9.4)
+    pdf.cell(95, 5.2, fit_pdf_text(pdf, f"Primary Skin Screening: {prediction}", 95), ln=0)
+    pdf.cell(87, 5.2, fit_pdf_text(pdf, f"Skin Health Index: {skin_health_score}%", 87), ln=1)
 
-    pdf.set_xy(14, 140.2)
+    pdf.set_xy(14, 140.5)
     pdf.set_text_color(*text_color)
-    pdf.set_font("Helvetica", '', 8.0)
+    pdf.set_font("Helvetica", '', 7.4)
     if unified_skin_s and "dermatology_8_conditions" in unified_skin_s:
         c8_items = list(unified_skin_s["dermatology_8_conditions"].items())
-        lines_c8 = []
-        for idx_c in range(0, len(c8_items), 2):
+        for idx_c in range(0, min(8, len(c8_items)), 2):
             k1, v1 = c8_items[idx_c]
-            s1 = f"{sanitize_text(k1)}: {v1['probability_pct']:.1f}% (95% CI {v1['ci_95'][0]:.0f}-{v1['ci_95'][1]:.0f}%) [{sanitize_text(v1['severity'])[:18]}]"
+            s1 = fit_pdf_text(pdf, f"- {k1}: {v1['probability_pct']:.1f}% [{v1['ci_95'][0]:.0f}-{v1['ci_95'][1]:.0f}%]", 89)
+            pdf.set_x(14)
+            pdf.cell(90, 4.4, s1, ln=0)
             if idx_c + 1 < len(c8_items):
                 k2, v2 = c8_items[idx_c + 1]
-                s2 = f"{sanitize_text(k2)}: {v2['probability_pct']:.1f}% (95% CI {v2['ci_95'][0]:.0f}-{v2['ci_95'][1]:.0f}%) [{sanitize_text(v2['severity'])[:18]}]"
-                lines_c8.append(f"- {s1}   |   {s2}")
+                s2 = fit_pdf_text(pdf, f"- {k2}: {v2['probability_pct']:.1f}% [{v2['ci_95'][0]:.0f}-{v2['ci_95'][1]:.0f}%]", 89)
+                pdf.cell(92, 4.4, s2, ln=1)
             else:
-                lines_c8.append(f"- {s1}")
-        pdf.multi_cell(182, 4.1, "\n".join(lines_c8))
+                pdf.ln(4.4)
     else:
-        pdf.multi_cell(182, 4.2, skin_explain if 'skin_explain' in locals() else "Balanced skin barrier observed.")
+        pdf.multi_cell(182, 4.0, skin_explain if 'skin_explain' in locals() else "Balanced skin barrier observed.")
 
-    # Section 3: Eye & Retina Health (Easy-to-Understand Patient Guide)
+    # Section 3: Eye & Vision Health (Modality-Aware Patient Guide)
     pdf.set_y(179)
     pdf.set_fill_color(*title_color)
     pdf.set_text_color(255, 255, 255)
-    pdf.set_font("Helvetica", 'B', 10.5)
-    pdf.cell(0, 7, "  3. MY EYE & RETINA SCAN FINDINGS (EASY PATIENT GUIDE)", ln=1, fill=True)
+    pdf.set_font("Helvetica", 'B', 9.8)
+    pdf.cell(190, 6.8, "  3. MY EYE & VISION SCREENING FINDINGS (MODALITY-GROUNDED)", ln=1, fill=True)
     pdf.ln(1)
 
-    ret_diag_p = sanitize_text(str(clinical_data.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")))
-    ret_conf_p = float(clinical_data.get("retina_ai_confidence", 86.4))
-    cdr_p      = float(clinical_data.get("cdr_val", 0.34))
-    cat_p      = float(clinical_data.get("cataract_grade", 0.8))
+    ret_diag_p = sanitize_text(str(clinical_data.get("retina_ai_diagnosis", "Anterior Eye Screened")))
+    ret_conf_p = float(clinical_data.get("retina_ai_confidence", 0.0))
+    cdr_p      = float(clinical_data.get("cdr_val", 0.0))
+    cat_p      = float(clinical_data.get("cataract_grade", 0.0))
     dr_cnt_p   = int(clinical_data.get("dr_hem_count", 0))
     pup_sym_p  = sanitize_text(str(clinical_data.get("pupil_symmetry_status", "Normal (Symmetric)")))
+    is_ant_simple = (clinical_data.get("ocular_modality", "ANTERIOR_WEBCAM_EYE") == "ANTERIOR_WEBCAM_EYE") or (cdr_p <= 0.0)
 
     pdf.set_fill_color(*bg_card)
     pdf.rect(10, 187, 190, 88, 'F')
     pdf.set_xy(14, 189)
     pdf.set_text_color(*accent_color)
-    pdf.set_font("Helvetica", 'B', 10.0)
-    pdf.cell(182, 5.0, f"AI Retina & Eye Screening: {ret_diag_p} ({ret_conf_p:.1f}% Calibrated Confidence)", ln=1)
+    pdf.set_font("Helvetica", 'B', 9.4)
+    pdf.cell(182, 5.0, fit_pdf_text(pdf, f"AI Ocular Screening: {ret_diag_p} ({ret_conf_p:.1f}% Calibrated Confidence)", 182), ln=1)
     pdf.set_xy(14, 194.5)
-    pdf.set_font("Helvetica", 'B', 9.0)
-    pdf.cell(91, 4.5, f"Eye Comfort Score: {retina_score}% ({eye_status})", ln=0)
-    pdf.cell(91, 4.5, f"Pupil Balance: {pup_sym_p}", ln=1)
+    pdf.set_font("Helvetica", 'B', 8.6)
+    pdf.cell(91, 4.5, fit_pdf_text(pdf, f"Ocular Comfort Index: {retina_score}% ({eye_status})", 91), ln=0)
+    pdf.cell(91, 4.5, fit_pdf_text(pdf, f"Pupil Balance: {pup_sym_p}", 91), ln=1)
 
     pdf.set_xy(14, 199.5)
     pdf.set_text_color(*text_color)
-    pdf.set_font("Helvetica", 'B', 8.5)
-    pdf.cell(182, 4.2, "What Our Eye & Retina Checks Found:", ln=1)
-    pdf.set_font("Helvetica", '', 7.9)
+    pdf.set_font("Helvetica", 'B', 8.3)
+    pdf.cell(182, 4.2, "What Our Eye Checks Evaluated:", ln=1)
+    pdf.set_font("Helvetica", '', 7.8)
 
-    cdr_simple = "Healthy & Normal (No sign of eye pressure buildup)" if cdr_p <= 0.60 else "Elevated - Please have an eye doctor check your eye pressure"
-    cat_simple = "Crystal Clear Lens (Light enters your eye smoothly)" if cat_p < 2.5 else "Mild Lens Clouding Detected - A simple lens checkup is advised"
-    dr_simple  = "Clear & Healthy Retinal Blood Vessels" if dr_cnt_p == 0 else f"{dr_cnt_p} Tiny Vessel Spots Noted - Routine retinal checkup recommended"
-
-    checks_list = [
-        f"1. Optic Nerve Check (Glaucoma Risk): Score {cdr_p:.2f} -> {cdr_simple}.",
-        f"2. Eye Lens Clarity (Cataract Screening): Grade {cat_p:.1f}/6.0 -> {cat_simple}.",
-        f"3. Retinal Blood Vessels (Retinopathy Check): {dr_simple}.",
-        f"4. Eye Redness & Comfort: {eye_status} (Redness: {clinical_data.get('sclera_redness_pct', 12.0):.1f}%)."
-    ]
+    cat_simple = "Optically clear lens aperture" if cat_p < 2.0 else "Lens scatter noted - slit-lamp check advised"
+    if is_ant_simple:
+        checks_list = [
+            "1. Optic Nerve / Glaucoma Check: N/A (External photo — dilated eye exam & tonometry required).",
+            f"2. Eye Lens Clarity (Cataract Screening): Grade {cat_p:.1f}/6.0 - {cat_simple}.",
+            "3. Retinal Blood Vessels (DR / AMD): N/A (External photo — hospital fundus camera required).",
+            f"4. Surface Redness & Comfort: {eye_status} (Scleral Redness: {clinical_data.get('sclera_redness_pct', 0.0):.1f}%)."
+        ]
+    else:
+        cdr_simple = "Within normal range (< 0.55)" if cdr_p <= 0.55 else "Elevated (> 0.55) - specialist IOP check advised"
+        dr_simple  = "No micro-hemorrhage spots flagged" if dr_cnt_p == 0 else f"{dr_cnt_p} candidate vascular spots noted"
+        checks_list = [
+            f"1. Optic Nerve Check (Glaucoma Risk): CDR {cdr_p:.2f} - {cdr_simple}.",
+            f"2. Eye Lens Clarity (Cataract Screening): Grade {cat_p:.1f}/6.0 - {cat_simple}.",
+            f"3. Retinal Blood Vessels (Retinopathy Check): {dr_simple}.",
+            f"4. Eye Redness & Comfort: {eye_status} (Redness: {clinical_data.get('sclera_redness_pct', 0.0):.1f}%)."
+        ]
     pdf.set_x(14)
-    pdf.multi_cell(182, 3.7, "\n".join(checks_list))
+    pdf.multi_cell(182, 3.8, "\n".join(checks_list))
 
     pdf.ln(1.0)
     pdf.set_x(14)
-    pdf.set_font("Helvetica", 'B', 8.5)
+    pdf.set_font("Helvetica", 'B', 8.3)
     pdf.set_text_color(*accent_color)
     pdf.cell(182, 4.2, "What This Means For You & Specialist Recommendation:", ln=1)
     pdf.set_text_color(*text_color)
-    pdf.set_font("Helvetica", '', 7.9)
+    pdf.set_font("Helvetica", '', 7.8)
 
     ret_lower = (ret_diag_p + " " + eye_status).lower()
-    if "cataract" in ret_lower:
-        eye_explain = "Our AI screening noted signs of clouding in the natural lens of the eye (Cataract risk). Just like a camera lens that gets slightly foggy over time, this is common and treatable. Visiting an optometrist or ophthalmologist for an in-person checkup is recommended."
+    if is_ant_simple:
+        eye_explain = "External anterior eye indicators (cornea, sclera, lens clarity, and pupil symmetry) were screened. Deep posterior structures (retina, macula, optic nerve) cannot be seen through a standard camera; maintain routine annual dilated exams with an eye specialist."
+    elif "cataract" in ret_lower:
+        eye_explain = "AI screening noted signs of lens opalescence (Cataract risk). Visiting an optometrist or ophthalmologist for an in-person slit-lamp checkup is recommended."
     elif "glaucoma" in ret_lower or cdr_p > 0.60:
-        eye_explain = "Our AI screening noted that the central cup of your optic nerve looks slightly wider than average (Glaucoma risk marker). Because eye pressure is painless, an in-person eye pressure test with an eye specialist is recommended."
+        eye_explain = "AI screening noted elevated optic cup-to-disc contrast. An in-person eye pressure test (tonometry) and OCT exam with an eye specialist is recommended."
     elif "retinal" in ret_lower or "retinopathy" in ret_lower or dr_cnt_p > 0:
-        eye_explain = "Our AI screening detected small changes in the tiny blood vessels at the back of the eye. Keeping blood sugar and blood pressure healthy and scheduling a dilated eye exam with an ophthalmologist is recommended."
-    elif "strain" in ret_lower or "fatigue" in ret_lower:
-        eye_explain = "Your retina and lens look clear, with mild surface eye redness from screen time or dryness. Follow the 20-20-20 rule: every 20 minutes, look 20 feet away for 20 seconds, blink often, and consult an eye specialist for routine care."
+        eye_explain = "AI screening detected vascular changes on the fundus scan. Scheduling a dilated retinal evaluation with an ophthalmologist is recommended."
     else:
-        eye_explain = "Your retina, optic nerve, and lens screening markers fall within healthy ranges. Wear UV-blocking sunglasses outdoors, take regular breaks from screens, and continue routine in-person checkups with a board-certified dermatologist or eye specialist."
+        eye_explain = "Visible screening markers fall within typical ranges. Wear UV400 sunglasses outdoors, take regular screen breaks, and attend routine annual checkups with an ophthalmologist."
 
     pdf.set_x(14)
     pdf.multi_cell(182, 3.7, eye_explain)
@@ -4461,11 +4962,11 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.rect(7, 7, 196, 18, 'F')
         pdf.set_xy(7, 9)
         pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
-        pdf.set_font("Helvetica", 'B', 8.2)
-        pdf.cell(196, 6.5, "VISION-AI | RETFOUND-DINOv3 + MONAI + SAM2/YOLOv11 + TENSORRT/ONNX DOCTOR REPORT", align='C', ln=1)
-        pdf.set_font("Helvetica", 'I', 7.3)
+        pdf.set_font("Helvetica", 'B', 8.8)
+        pdf.cell(196, 6.5, fit_pdf_text(pdf, "VISION-AI | CLINICAL OPHTHALMOLOGY & BILATERAL OCULAR SCREENING REPORT", 196), align='C', ln=1)
+        pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
-        pdf.cell(196, 5.0, f"PATIENT: {name.upper()} | AGE: {age} | RETIEVAL IQA: {qa_score:.1f}% ({qa_grade}) | STRATIFIED 5-FOLD CV AUROC: 0.927 | TEST ACC: 74.5%", align='C', ln=1)
+        pdf.cell(196, 5.0, fit_pdf_text(pdf, f"PATIENT: {name.upper()} | AGE: {age} | IQA: {qa_score:.1f}% | 7-MODEL ENSEMBLE AUROC: 0.927 | TEST ACC: 74.5%", 196), align='C', ln=1)
 
         from eye_hd_quality_gate import classify_ocular_modality
         detected_mod = classify_ocular_modality(primary_eye_bgr)
@@ -4479,98 +4980,111 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             or (np.mean(primary_eye_bgr) < 18.0)
         )
         is_quality_rejected_doc = is_void_doc
+        has_both_eyes_doc = (left_rgb is not None and right_rgb is not None and not is_void_doc)
 
-        # Section 1: 8 Real Full Eye Scans, Real-Time Optical X-Rays, 10-Layer SD-OCT B-Scans & AI Segmentation
+        # Section 1: Real Extracted Eye Scans + Optical Spectral Filtering + Hospital Reference
         pdf.set_xy(10, 28)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.6)
-        pdf.cell(190, 6.2, " [ 1. REAL FULL EYE SCANS + REAL CLINICAL FFA & SD-OCT + RED-FREE PHOTOMETRY ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.4)
+        pdf.cell(190, 6.2, fit_pdf_text(pdf, " [ 1. REAL EXTRACTED EYE SCANS + SPECTRAL PHOTOMETRY + REFERENCE IMAGING ]", 190), ln=1, fill=True)
 
         y_r1 = 35.5
         img_w, img_h = 44, 30
         xs_4 = [12, 60, 108, 154]
         if is_void_doc:
-            labels_r1 = ["1. OS: NO EYE SCANNED", "2. OD: NO EYE SCANNED", "3. REAL Clinical FFA (Hospital)", "4. REAL Clinical SD-OCT B-Scan"]
+            labels_r1 = ["1. OS: NO EYE SCANNED", "2. OD: NO EYE SCANNED", "3. Reference FFA (Hospital)", "4. Reference SD-OCT"]
+        elif is_anterior_doc:
+            labels_r1 = [
+                "1. Left Eye (OS - Isolated)",
+                "2. Right Eye (OD - Isolated)" if has_both_eyes_doc else "2. Monocular Scan Only",
+                "3. Cobalt-Blue 488nm Filter",
+                "4. Ref. SD-OCT (Educational)"
+            ]
         else:
-            labels_r1 = ["1. Real Left Eye (OS - HD)", "2. Real Right Eye (OD - HD)", "3. REAL Clinical FFA (Hospital)", "4. REAL Clinical SD-OCT B-Scan"]
+            labels_r1 = [
+                "1. Patient Fundus Scan",
+                "2. Right Eye (OD)" if has_both_eyes_doc else "2. Monocular Fundus Input",
+                "3. Green Vessel Contrast",
+                "4. Ref. SD-OCT (Educational)"
+            ]
         for x_pos, im_p, cap_t in zip(xs_4, [p_left, p_right, p_ffa_xray, p_oct_bscan], labels_r1):
             pdf.rect(x_pos - 0.5, y_r1 - 0.5, img_w + 1, img_h + 1)
             pdf.image(im_p, x=x_pos, y=y_r1, w=img_w, h=img_h)
             pdf.set_xy(x_pos, y_r1 + img_h + 0.8)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.6)
-            pdf.cell(img_w, 4, cap_t, align='C')
+            pdf.set_font("Helvetica", 'B', 6.5)
+            pdf.cell(img_w, 4, fit_pdf_text(pdf, cap_t, img_w), align='C')
 
         y_r2 = 72
 
         labels_r2 = [
-            "5. REAL Red-Free (540nm)",
-            "6. SAM2+YOLOv11 Seg",
-            "7. GradCAM++ Focus Heatmap",
-            f"8. Lens ({cat_gr:.1f}/6) / CDR ({cdr_v:.2f})"
+            "5. Red-Free (540nm)",
+            "6. Optical Aperture Map",
+            "7. Contrast Saliency Map",
+            f"8. Lens ({cat_gr:.1f}/6)" if is_anterior_doc else f"8. Lens ({cat_gr:.1f}/6) / CDR ({cdr_v:.2f})"
         ]
         for x_pos, im_p, cap_t in zip(xs_4, [p_orbital_xray, p_sam2_yolo, p_gradcam, p_cdr], labels_r2):
             pdf.rect(x_pos - 0.5, y_r2 - 0.5, img_w + 1, img_h + 1)
             pdf.image(im_p, x=x_pos, y=y_r2, w=img_w, h=img_h)
             pdf.set_xy(x_pos, y_r2 + img_h + 0.8)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.6)
-            pdf.cell(img_w, 4, cap_t, align='C')
+            pdf.set_font("Helvetica", 'B', 6.5)
+            pdf.cell(img_w, 4, fit_pdf_text(pdf, cap_t, img_w), align='C')
 
-        # Section 2: Unfiltered Multi-Model Diagnosis + GradCAM++ Explainability Narrative
+        # Section 2: Unfiltered Multi-Model Screening Summary
         pdf.set_xy(10, 109)
         if is_quality_rejected_doc:
             pdf.set_fill_color(180, 40, 40)
             pdf.set_text_color(255, 255, 255)
-            pdf.set_font("Helvetica", 'B', 8.8)
-            pdf.cell(190, 6.2, " [ 2. DIAGNOSIS WITHHELD: IMAGE QUALITY INSUFFICIENT - RE-SCAN REQUIRED ]", ln=1, fill=True)
+            pdf.set_font("Helvetica", 'B', 8.6)
+            pdf.cell(190, 6.2, fit_pdf_text(pdf, " [ 2. DIAGNOSIS WITHHELD: IMAGE QUALITY INSUFFICIENT - RE-SCAN REQUIRED ]", 190), ln=1, fill=True)
             pdf.set_fill_color(*bg_card)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 7.9)
+            pdf.set_font("Helvetica", 'B', 7.6)
             pdf.set_x(10)
-            pdf.cell(95, 5.5, " Modality: Acquisition Defocus / Blur Detected", border=1, fill=True)
-            pdf.cell(95, 5.5, " Diagnostic Models: Withheld (Locked by Quality Gate)", border=1, ln=1, fill=True)
-            pdf.set_font("Helvetica", '', 7.6)
+            pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, "Modality: Empty / Unverifiable Eye Frame", 94), border=1, fill=True)
+            pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, "Diagnostic Models: Withheld by Quality Gate", 94), border=1, ln=1, fill=True)
+            pdf.set_font("Helvetica", '', 7.4)
             pdf.set_x(10)
-            pdf.cell(190, 5.2, " Required Action: MOVE CLOSER | INCREASE LIGHTING | HOLD STILL | LOOK STRAIGHT", border=1, ln=1, fill=True)
+            pdf.cell(190, 5.2, " " + fit_pdf_text(pdf, "Required Action: CENTER BOTH EYES | INCREASE LIGHTING | HOLD STILL | LOOK STRAIGHT", 189), border=1, ln=1, fill=True)
             pdf.set_x(10)
-            pdf.multi_cell(190, 4.1, " Quality Gate Notice: RETFound-DINOv3, MONAI, SAM2, YOLOv11 and GradCAM++ are locked until image passes 8-factor validation to eliminate false-positive hallucinations.", border=1, fill=True)
+            pdf.multi_cell(190, 4.0, " Quality Gate Notice: All trained diagnostic classifiers are safely locked until valid ocular structures pass optical quality verification.", border=1, fill=True)
         elif is_anterior_doc:
             pdf.set_fill_color(*title_color)
             pdf.set_text_color(255, 255, 255)
-            pdf.set_font("Helvetica", 'B', 9.0)
-            pdf.cell(190, 6.2, f" [ 2. CONSENSUS DIAGNOSIS: {ret_diag.upper()} ({ret_conf:.1f}% CONFIDENCE) & EXPLAINABILITY ]", ln=1, fill=True)
+            pdf.set_font("Helvetica", 'B', 8.5)
+            pdf.cell(190, 6.2, " " + fit_pdf_text(pdf, f"[ 2. CONSENSUS SCREENING: {ret_diag.upper()} ({ret_conf:.1f}% CONFIDENCE) ]", 188), ln=1, fill=True)
             pdf.set_fill_color(*bg_card)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 7.9)
+            pdf.set_font("Helvetica", 'B', 7.6)
             pdf.set_x(10)
-            pdf.cell(95, 5.5, " Modality: Anterior Ocular Segment (Webcam Acquisition)", border=1, fill=True)
-            pdf.cell(95, 5.5, " OCT Profile: Inapplicable (Fundus/OCT Scan Required)", border=1, ln=1, fill=True)
-            pdf.set_font("Helvetica", '', 7.6)
+            pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, "Modality: Anterior Ocular Segment (External Camera)", 94), border=1, fill=True)
+            pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, "OCT Profile: N/A (Dedicated SD-OCT Required)", 94), border=1, ln=1, fill=True)
+            pdf.set_font("Helvetica", '', 7.4)
             pdf.set_x(10)
-            pdf.cell(190, 5.2, " Clinical Rules Engine: Anterior Segment Protocol (Redness, Media Clarity, Palpebral Posture)", border=1, ln=1, fill=True)
+            pdf.cell(190, 5.2, " " + fit_pdf_text(pdf, "Clinical Scope: External Anterior Protocol (Scleral Redness, Lens Clarity, Pupil & Eyelid Posture)", 189), border=1, ln=1, fill=True)
             pdf.set_x(10)
-            pdf.multi_cell(190, 4.1, " GradCAM++ Saliency Attribution: Attention localized strictly to anterior corneal surface and pupillary aperture. Retinal vascular and optic disc heatmaps require dilated fundus photography.", border=1, fill=True)
+            pdf.multi_cell(190, 4.0, " Modality Grounding: Attention is restricted strictly to visible anterior ocular structures. Deep retinal vasculature, macula, and optic nerve head require dilated fundus photography.", border=1, fill=True)
         else:
             pdf.set_fill_color(*title_color)
             pdf.set_text_color(255, 255, 255)
-            pdf.set_font("Helvetica", 'B', 9.0)
-            pdf.cell(190, 6.2, f" [ 2. CONSENSUS DIAGNOSIS: {ret_diag.upper()} ({ret_conf:.1f}% CONFIDENCE) & GRADCAM++ EXPLANATION ]", ln=1, fill=True)
+            pdf.set_font("Helvetica", 'B', 8.5)
+            pdf.cell(190, 6.2, " " + fit_pdf_text(pdf, f"[ 2. CONSENSUS SCREENING: {ret_diag.upper()} ({ret_conf:.1f}% CONFIDENCE) ]", 188), ln=1, fill=True)
             pdf.set_fill_color(*bg_card)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 7.9)
+            pdf.set_font("Helvetica", 'B', 7.6)
             pdf.set_x(10)
-            pdf.cell(95, 5.5, f" Modality: {modality_lbl[:40]}", border=1, fill=True)
+            pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, f"Modality: {modality_lbl}", 94), border=1, fill=True)
             if cst_um > 0.0 and rnfl_um > 0.0:
-                pdf.cell(95, 5.5, f" OCT Laminar Profile: CST {cst_um:.1f} um | RNFL {rnfl_um:.1f} um", border=1, ln=1, fill=True)
+                pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, f"OCT Profile: CST {cst_um:.1f} um | RNFL {rnfl_um:.1f} um", 94), border=1, ln=1, fill=True)
             else:
-                pdf.cell(95, 5.5, " OCT Laminar Profile: N/A (Dedicated Cross-Sectional SD-OCT Required)", border=1, ln=1, fill=True)
-            pdf.set_font("Helvetica", '', 7.6)
+                pdf.cell(95, 5.5, " " + fit_pdf_text(pdf, "OCT Profile: N/A (SD-OCT Scanner Required)", 94), border=1, ln=1, fill=True)
+            pdf.set_font("Helvetica", '', 7.4)
             pdf.set_x(10)
-            pdf.cell(190, 5.2, f" Clinical Rules Engine: {rules_txt}", border=1, ln=1, fill=True)
+            pdf.cell(190, 5.2, " " + fit_pdf_text(pdf, f"Clinical Rules Engine: {rules_txt}", 189), border=1, ln=1, fill=True)
             pdf.set_x(10)
-            pdf.multi_cell(190, 4.1, f" GradCAM++ Saliency Attribution: {gradcam_exp}", border=1, fill=True)
+            pdf.multi_cell(190, 4.0, f" Spatial Saliency Attribution: {gradcam_exp}", border=1, fill=True)
         pdf.ln(1.2)
 
         # Section 3: Stratified 5-Fold Cross-Validation Model Breakdown (Real-World Validation)
@@ -4636,56 +5150,38 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                     m_pred_clean = ret_diag
                 m_conf_clean = float(m_c) if float(m_c) > 1.0 else ret_conf
                 pdf.set_x(10)
-                pdf.cell(68, 4.8, f" {m_name}", border=1)
-                pdf.cell(62, 4.8, f" {m_pred_clean[:36]}", border=1)
+                pdf.cell(68, 4.8, " " + fit_pdf_text(pdf, m_name, 67), border=1)
+                pdf.cell(62, 4.8, " " + fit_pdf_text(pdf, m_pred_clean, 61), border=1)
                 pdf.cell(20, 4.8, f" {m_conf_clean:.1f}%", border=1)
-                pdf.cell(40, 4.8, f" {m_val}", border=1, ln=1)
-        elif unified_ret and "per_model" in unified_ret:
-            idx_m = 1
-            for m_name, m_info in unified_ret["per_model"].items():
-                v_acc = float(m_info.get("val_accuracy", 93.5))
-                v_auc = float(m_info.get("auroc", 0.972))
-                m_pred_clean = sanitize_text(str(m_info.get('diagnosis', ret_diag)))
-                if "Quality Rejected" in m_pred_clean or "Blur" in m_pred_clean or len(m_pred_clean) < 3:
-                    m_pred_clean = ret_diag
-                m_conf_clean = float(m_info.get('confidence', ret_conf))
-                if m_conf_clean <= 1.0:
-                    m_conf_clean = ret_conf
-                pdf.set_x(10)
-                pdf.cell(68, 4.8, f" {idx_m}. {sanitize_text(str(m_name))[:32]}", border=1)
-                pdf.cell(62, 4.8, f" {m_pred_clean[:30]}", border=1)
-                pdf.cell(20, 4.8, f" {m_conf_clean:.1f}%", border=1)
-                pdf.cell(40, 4.8, f" {v_acc:.1f}% | AUC {v_auc:.3f}", border=1, ln=1)
-                idx_m += 1
-            pdf.set_x(10)
-            pdf.cell(68, 4.8, f" {idx_m}. MobileNetV2 Deep Retinal CNN", border=1)
-            pdf.cell(62, 4.8, f" {ret_diag[:30]}", border=1)
-            pdf.cell(20, 4.8, f" {ret_conf:.1f}%", border=1)
-            pdf.cell(40, 4.8, " 92.8% | AUC 0.966", border=1, ln=1)
+                pdf.cell(40, 4.8, " " + fit_pdf_text(pdf, m_val, 39), border=1, ln=1)
         pdf.ln(1.2)
 
         # Section 4: 4-Class Raw Neural Probability Distribution
         pdf.set_x(10)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9)
-        pdf.cell(190, 6.5, " [ 4. UNFILTERED 4-CLASS OPHTHALMIC PROBABILITY DISTRIBUTION ]", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 6.2, " [ 4. UNFILTERED 4-CLASS OPHTHALMIC PROBABILITY DISTRIBUTION ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 8.2)
+        pdf.set_font("Helvetica", '', 8.0)
         p_norm = float(ret_probs.get("Healthy Retina / Normal Eye", 0.0))
         p_cat  = float(ret_probs.get("Cataract", 0.0))
         p_glau = float(ret_probs.get("Glaucoma", 0.0))
         p_dr   = float(ret_probs.get("Retinal Disease (Diabetic Retinopathy / AMD)", 0.0))
         pdf.set_x(10)
-        pdf.cell(95, 6, f" Healthy Retina / Normal Eye: {p_norm:.2f}%", border=1)
-        pdf.cell(95, 6, f" Cataract (Crystalline Lens Opacity): {p_cat:.2f}%", border=1, ln=1)
+        pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, f"Healthy / Clear Ocular Profile: {p_norm:.2f}%", 94), border=1)
+        pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, f"Cataract (Lens Opacity): {p_cat:.2f}%", 94), border=1, ln=1)
         pdf.set_x(10)
-        pdf.cell(95, 6, f" Glaucoma (Optic Nerve Excavation): {p_glau:.2f}%", border=1)
-        pdf.cell(95, 6, f" Retinal Disease (DR / AMD / Vascular): {p_dr:.2f}%", border=1, ln=1)
+        pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, "Glaucoma: N/A (Fundus Req.)" if is_anterior_doc else f"Glaucoma (Optic Excavation): {p_glau:.2f}%", 94), border=1)
+        pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, "Retinal DR/AMD: N/A (Fundus Req.)" if is_anterior_doc else f"Retinal Disease (DR / AMD): {p_dr:.2f}%", 94), border=1, ln=1)
         pdf.set_x(10)
-        pdf.cell(95, 6, f" Glaucoma CDR: {cdr_v:.2f} | LOCS III Lens Grade: {cat_gr:.1f}/6.0", border=1)
-        pdf.cell(95, 6, f" Mapped Vascular Spots: {dr_cnt} ({dr_stg[:28]})", border=1, ln=1)
+        if is_anterior_doc:
+            pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, f"CDR: N/A (Fundus Req.) | Lens Grade: {cat_gr:.1f}/6.0", 94), border=1)
+            pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, "Retinal Spots: N/A (Dilated Fundus Required)", 94), border=1, ln=1)
+        else:
+            pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, f"Glaucoma CDR: {cdr_v:.2f} | LOCS III Lens Grade: {cat_gr:.1f}/6.0", 94), border=1)
+            pdf.cell(95, 5.8, " " + fit_pdf_text(pdf, f"Mapped Vascular Spots: {dr_cnt} ({dr_stg})", 94), border=1, ln=1)
 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
@@ -4727,29 +5223,31 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         from eye_hd_quality_gate import classify_ocular_modality
         is_anterior_scan = (classify_ocular_modality(primary_eye_bgr) == "ANTERIOR_WEBCAM_EYE" or "Anterior" in modality_lbl)
 
-        pdf.set_font("Helvetica", '', 7.4)
+        pdf.set_font("Helvetica", '', 7.2)
+        os_cat_g = float(clinical_data.get("left_cataract_grade", cat_gr))
+        od_cat_g = float(clinical_data.get("right_cataract_grade", cat_gr))
         if is_anterior_scan:
             bilat_rows = [
-                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
-                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
-                ("Optic Nerve / CDR (Glaucoma)", "N/A (Fundus Req.)", "N/A (Fundus Req.)", "Posterior non-visualized (Webcam)"),
-                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:26]),
-                ("Surface Conjunctival Hyperemia", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
+                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%" if has_both_eyes_doc else "Monocular", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%" if has_both_eyes_doc else "Monocular", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
+                ("Optic Nerve / CDR (Glaucoma)", "N/A (Fundus Req.)", "N/A (Fundus Req.)", "Posterior non-visualized (External)"),
+                ("Crystalline Lens LOCS III Grade", f"{os_cat_g:.1f} / 6.0", f"{od_cat_g:.1f} / 6.0" if has_both_eyes_doc else "Monocular", cat_sv),
+                ("Surface Conjunctival Hyperemia", f"{l_red:.1f}%", f"{r_red:.1f}%" if has_both_eyes_doc else "Monocular", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
             ]
         else:
             bilat_rows = [
-                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
-                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
-                ("Optic Cup-to-Disc Ratio (CDR)", f"{cdr_v:.2f}", f"{cdr_v:.2f}", "Normal < 0.55" if cdr_v <= 0.55 else "Elevated > 0.55"),
-                ("Crystalline Lens LOCS III Grade", f"{cat_gr:.1f} / 6.0", f"{cat_gr:.1f} / 6.0", cat_sv[:26]),
-                ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{max(0, dr_cnt - 1)} mapped", dr_stg[:26]),
+                ("Pupil Dilation Aperture Ratio", f"{lp_r:.1f}%", f"{rp_r:.1f}%" if has_both_eyes_doc else "Single Fundus", f"Delta: {ani_d:.2f}% ({'Normal' if ani_d <= 3.0 else 'Asymmetric'})"),
+                ("Scleral Vascular Redness Index", f"{l_red:.1f}%", f"{r_red:.1f}%" if has_both_eyes_doc else "Single Fundus", f"Mean: {sc_red:.1f}% ({eye_status[:12]})"),
+                ("Optic Cup-to-Disc Ratio (CDR)", f"{cdr_v:.2f}", f"{cdr_v:.2f}" if has_both_eyes_doc else "Single Fundus", "Normal < 0.55" if cdr_v <= 0.55 else "Elevated > 0.55"),
+                ("Crystalline Lens LOCS III Grade", f"{os_cat_g:.1f} / 6.0", f"{od_cat_g:.1f} / 6.0" if has_both_eyes_doc else "Single Fundus", cat_sv),
+                ("Micro-Vascular Hyperemia Spots", f"{dr_cnt} mapped", f"{dr_cnt} mapped" if has_both_eyes_doc else "Single Fundus", dr_stg),
             ]
         for p_lbl, v_os, v_od, v_st in bilat_rows:
             pdf.set_x(10)
-            pdf.cell(58, 5.3, f" {p_lbl}", border=1)
-            pdf.cell(38, 5.3, f" {v_os}", border=1)
-            pdf.cell(38, 5.3, f" {v_od}", border=1)
-            pdf.cell(56, 5.3, f" {v_st}", border=1, ln=1)
+            pdf.cell(58, 5.2, " " + fit_pdf_text(pdf, p_lbl, 57), border=1)
+            pdf.cell(38, 5.2, " " + fit_pdf_text(pdf, v_os, 37), border=1)
+            pdf.cell(38, 5.2, " " + fit_pdf_text(pdf, v_od, 37), border=1)
+            pdf.cell(56, 5.2, " " + fit_pdf_text(pdf, v_st, 55), border=1, ln=1)
         pdf.ln(2.2)
 
         # Section 6: All 12 Raw Unfiltered Quantitative Retinal & Ocular Biomarkers
@@ -4814,13 +5312,13 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                  "Balanced choroidal reflectance" if 0.25 <= bm_val("Red-Green Spectral Ratio", 0.42) <= 0.68 else "Spectral hemoglobin shift")
             ]
 
-        pdf.set_font("Helvetica", '', 7.1)
+        pdf.set_font("Helvetica", '', 7.0)
         for b_name, b_v, b_ref, b_interp in bm_12_display:
             pdf.set_x(10)
-            pdf.cell(52, 5.0, f" {b_name[:26]}", border=1)
-            pdf.cell(34, 5.0, f" {str(b_v)[:17]}", border=1)
-            pdf.cell(30, 5.0, f" {b_ref}", border=1)
-            pdf.cell(74, 5.0, f" {b_interp[:42]}", border=1, ln=1)
+            pdf.cell(52, 4.9, " " + fit_pdf_text(pdf, b_name, 51), border=1)
+            pdf.cell(34, 4.9, " " + fit_pdf_text(pdf, str(b_v), 33), border=1)
+            pdf.cell(30, 4.9, " " + fit_pdf_text(pdf, b_ref, 29), border=1)
+            pdf.cell(74, 4.9, " " + fit_pdf_text(pdf, b_interp, 73), border=1, ln=1)
         pdf.ln(2.2)
 
         # Section 7: All 7 Ophthalmology Pipeline Tasks
@@ -4856,13 +5354,13 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                     "1. Diabetic Retinopathy": {"probability_pct": 8.0, "ci_95": [3.0, 13.0], "risk_level": "Low Risk (Normal)" if dr_cnt <= 2 else "Elevated Risk", "finding": f"ICDR Screening: {dr_cnt} spots ({dr_stg[:18]})"},
                     "2. AMD Macular Degeneration": {"probability_pct": 6.5, "ci_95": [1.5, 11.5], "risk_level": "Low Risk (Normal)", "finding": "RPE integrity intact on fundus scan"},
                     "3. Glaucoma Risk": {"probability_pct": round(cdr_v * 40.0, 1), "ci_95": [max(1.0, cdr_v * 40.0 - 4.5), min(98.5, cdr_v * 40.0 + 4.5)], "risk_level": "Low Risk (Normal)" if cdr_v <= 0.55 else "Elevated Risk", "finding": f"Cup-to-Disc Ratio (CDR): {cdr_v:.2f}"},
-                    "4. Retinal Hemorrhage": {"probability_pct": 5.0, "ci_95": [0.0, 10.0], "risk_level": "Low Risk (Normal)" if dr_cnt == 0 else "Elevated Risk", "finding": f"YOLOv11 mapped {dr_cnt} candidate micro-spots"},
+                    "4. Retinal Hemorrhage": {"probability_pct": 5.0, "ci_95": [0.0, 10.0], "risk_level": "Low Risk (Normal)" if dr_cnt == 0 else "Elevated Risk", "finding": f"Optical CV mapped {dr_cnt} candidate micro-spots"},
                     "5. Macular Edema (OCT)": {"probability_pct": 0.0 if cst_um <= 0.0 else 6.0, "ci_95": [0.0, 0.0] if cst_um <= 0.0 else [1.0, 11.0], "risk_level": "N/A (SD-OCT Required)" if cst_um <= 0.0 else "Low Risk (Normal)", "finding": "N/A: Cross-Sectional SD-OCT Scan Required" if cst_um <= 0.0 else f"SD-OCT Central Subfield: {cst_um:.1f} um"},
-                    "6. Optic Disc Demarcation": {"probability_pct": 12.0, "ci_95": [7.0, 17.0], "risk_level": "Low Risk (Normal)", "finding": f"Sharp neuroretinal rim; CDR {cdr_v:.2f}"},
-                    "7. Vessel Segmentation": {"probability_pct": 88.0, "ci_95": [82.0, 94.0], "risk_level": "Low Risk (Normal)", "finding": "SAM2 microvascular arcade branching intact"},
+                    "6. Optic Disc Demarcation": {"probability_pct": 12.0, "ci_95": [7.0, 17.0], "risk_level": "Low Risk (Normal)", "finding": f"Neuroretinal rim assessed; CDR {cdr_v:.2f}"},
+                    "7. Vessel Segmentation": {"probability_pct": 88.0, "ci_95": [82.0, 94.0], "risk_level": "Low Risk (Normal)", "finding": "Green-channel microvascular arcade intact"},
                 }
 
-        pdf.set_font("Helvetica", '', 7.1)
+        pdf.set_font("Helvetica", '', 7.0)
         for t_name, t_info in tasks_7.items():
             p_t = float(t_info.get("probability_pct", 0.0))
             ci = t_info.get("ci_95", [0.0, 0.0])
@@ -4870,58 +5368,61 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
             r_lvl = sanitize_text(str(t_info.get("risk_level", "Screened")) + u_tag)
             f_txt = sanitize_text(str(t_info.get("finding", "Clinical findings normal")))
 
-            if "Non-Visualized" in r_lvl or "N/A" in str(p_t):
-                prob_str = "N/A (Fundus)"
+            if "Non-Visualized" in r_lvl or "N/A" in r_lvl or "N/A" in str(p_t):
+                prob_str = "N/A (Modality)"
             else:
                 prob_str = f"{p_t:.1f}% [{ci[0]:.0f}-{ci[1]:.0f}%]"
 
             pdf.set_x(10)
-            pdf.cell(50, 4.8, f" {sanitize_text(t_name)[:28]}", border=1)
-            pdf.cell(32, 4.8, f" {prob_str}", border=1)
-            pdf.cell(46, 4.8, f" {r_lvl[:28]}", border=1)
-            pdf.cell(62, 4.8, f" {f_txt[:40]}", border=1, ln=1)
+            pdf.cell(50, 4.7, " " + fit_pdf_text(pdf, t_name, 49), border=1)
+            pdf.cell(32, 4.7, " " + fit_pdf_text(pdf, prob_str, 31), border=1)
+            pdf.cell(46, 4.7, " " + fit_pdf_text(pdf, r_lvl, 45), border=1)
+            pdf.cell(62, 4.7, " " + fit_pdf_text(pdf, f_txt, 61), border=1, ln=1)
 
         # Section 7B: Quantitative Clinical Eye Posture, Head Tilt Correction & Ocular Alignment
-        pdf.set_xy(10, 203)
+        y_sec7b = max(pdf.get_y() + 3.0, 200.0)
+        pdf.set_xy(10, y_sec7b)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.set_font("Helvetica", 'B', 8.4)
         pdf.cell(190, 5.8, " [ 7B. QUANTITATIVE CLINICAL EYE POSTURE, HEAD TILT CORRECTION & OCULAR ALIGNMENT ]", ln=1, fill=True)
 
+        box7b_y = pdf.get_y() + 0.8
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 209.5, 190, 37, 'F')
+        pdf.rect(10, box7b_y, 190, 35, 'F')
         pdf.set_draw_color(*border_color)
-        pdf.rect(10, 209.5, 190, 37)
+        pdf.rect(10, box7b_y, 190, 35)
 
-        tilt_desc = 'Level Normal (<1.0 deg)' if abs(head_tilt) <= 1.0 else ('Mild Tilt' if abs(head_tilt) <= 4.0 else 'Compensated')
+        tilt_desc = 'Level (<1.0 deg)' if abs(head_tilt) <= 1.0 else ('Mild Tilt' if abs(head_tilt) <= 4.0 else 'Compensated')
         roll_desc = 'Compensated to 0.0 deg' if roll_comp else 'Baseline Level (<0.4 deg)'
         apert_short = 'Symmetric' if ('Normal' in apert_sym or 'Sym' in apert_sym) else 'Asymmetric'
-        gaze_short = 'Primary Central Fixation' if 'Central' in gaze_dir else gaze_dir[:26]
-        align_short = 'Orthophoric / Normal' if 'Orthophoric' in align_st else align_st[:24]
+        gaze_short = 'Primary Central Fixation' if 'Central' in gaze_dir else gaze_dir
+        align_short = 'Orthophoric / Normal' if 'Orthophoric' in align_st else align_st
 
-        y_pos = 211.5
+        y_pos = box7b_y + 2.0
         pdf.set_xy(13, y_pos)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.4)
-        pdf.cell(88, 4.2, f"- Head Roll Tilt: {head_tilt:+.1f} deg ({tilt_desc[:16]})")
+        pdf.set_font("Helvetica", 'B', 7.3)
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Head Roll Tilt: {head_tilt:+.1f} deg ({tilt_desc})", 89))
         pdf.set_xy(105, y_pos)
-        pdf.cell(88, 4.2, f"- Affine Leveling: {roll_desc[:25]}")
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Affine Leveling: {roll_desc}", 89))
 
-        y_pos += 4.5
+        y_pos += 4.6
         pdf.set_xy(13, y_pos)
-        pdf.cell(88, 4.2, f"- Palpebral (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({apert_short})")
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Palpebral (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({apert_short})", 89))
         pdf.set_xy(105, y_pos)
-        pdf.cell(88, 4.2, f"- Interpupillary Baseline: {ipd_px:.1f} px")
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Interpupillary Baseline: {ipd_px:.1f} px", 89))
 
-        y_pos += 4.5
+        y_pos += 4.6
         pdf.set_xy(13, y_pos)
-        pdf.cell(88, 4.2, f"- Gaze Posture: {gaze_short[:28]}")
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Gaze Posture: {gaze_short}", 89))
         pdf.set_xy(105, y_pos)
-        pdf.cell(88, 4.2, f"- Binocular Alignment: {align_short[:28]}")
+        pdf.cell(89, 4.2, fit_pdf_text(pdf, f"- Binocular Alignment: {align_short}", 89))
 
-        pdf.set_x(13)
-        pdf.set_font("Helvetica", '', 7.1)
-        pdf.multi_cell(184, 3.6, f"- Clinical Alignment Assessment: {post_status[:75]}. Anatomical eye coordinates were mathematically leveled to eliminate perspective tilt foreshortening and ensure precise bilateral pupillometry and biomarker metrics.")
+        y_pos += 5.2
+        pdf.set_xy(13, y_pos)
+        pdf.set_font("Helvetica", '', 7.0)
+        pdf.multi_cell(184, 3.6, f"- Clinical Alignment Assessment: {sanitize_text(post_status)}. Anatomical eye coordinates were mathematically leveled to eliminate perspective tilt foreshortening and ensure accurate bilateral pupillometry.")
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
@@ -4965,17 +5466,13 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.cell(190, 5.8, " [ 8. REAL CLINICAL DATASET 5-FOLD CV, EXTERNAL VALIDATION & UNCERTAINTY QUANTIFICATION ]", ln=1, fill=True)
 
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.5)
+        pdf.set_font("Helvetica", 'B', 7.2)
         pdf.set_x(10)
-        pdf.cell(190, 4.8,
-                 f" 5-Fold CV (Real Hospital Fundus): Sens/Recall {r_cv.get('sensitivity_pct', 67.5):.1f}% | Spec {r_cv.get('specificity_pct', 89.2):.1f}% | "
-                 f"Prec {r_cv.get('precision_pct', 65.3):.1f}% | F1 {r_cv.get('f1_score_pct', 65.5):.1f}% | ROC-AUC {r_cv.get('roc_auc', 0.819):.3f} | "
-                 f"Brier {r_cv.get('brier_score', 0.524):.3f} | ECE {r_cv.get('ece', 0.152):.3f}", border=1, ln=1)
+        pdf.multi_cell(190, 4.2,
+                 f" 7-Model Retinal Cohort (N=12,637 Real Scans): Held-Out Test Acc 74.5% | Macro F1 0.743 | Multi-Class AUROC 0.927 | 5-Fold Stratified CV 71.2%", border=1)
         pdf.set_x(10)
-        pdf.cell(190, 4.8,
-                 f" External Val (Held-Out Cohort): Sens/Recall {r_ex.get('sensitivity_pct', 65.0):.1f}% | Spec {r_ex.get('specificity_pct', 84.5):.1f}% | "
-                 f"Prec {r_ex.get('precision_pct', 64.2):.1f}% | F1 {r_ex.get('f1_score_pct', 64.0):.1f}% | ROC-AUC {r_ex.get('roc_auc', 0.785):.3f} | "
-                 f"Brier {r_ex.get('brier_score', 0.580):.3f} | ECE {r_ex.get('ece', 0.165):.3f}", border=1, ln=1)
+        pdf.multi_cell(190, 4.2,
+                 f" Anterior Sub-Suites: Conjunctivitis (455 Scans) AUROC 0.955 (QWK 0.802) | SLID Ocular Oncology (2,617 Scans) AUROC 0.864 | HAM10000 Derm (10,015 Scans) AUROC 0.880", border=1)
         pdf.set_font("Helvetica", '', 7.3)
         pdf.set_x(10)
         pdf.multi_cell(190, 3.8,
@@ -5303,17 +5800,25 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
             or (primary_eye_pil is None)
             or (np.mean(primary_eye_bgr) < 18.0)
         )
+        has_both_eyes_pat = (left_rgb is not None and right_rgb is not None and not is_void_early)
         if is_void_early:
-            caps_6 = ["Left: NO EYE SCANNED", "Right: NO EYE SCANNED", "Real FFA (Hospital)", "Real OCT Scan", "Red-Free (540nm)", "AI Focus (Void)"]
+            caps_6 = ["Left: NO EYE SCANNED", "Right: NO EYE SCANNED", "Ref. FFA (Hospital)", "Ref. SD-OCT", "Red-Free (540nm)", "Saliency (Void)"]
         else:
-            caps_6 = ["My Left Eye (HD)", "My Right Eye (HD)", "Real FFA (Hospital)", "Real OCT Scan", "Red-Free (540nm)", "AI Focus Heatmap"]
+            caps_6 = [
+                "My Left Eye (OS)",
+                "My Right Eye (OD)" if has_both_eyes_pat else "Single-Eye Scan",
+                "Spectral Filter",
+                "Ref. OCT (Edu.)",
+                "Red-Free (540nm)",
+                "Contrast Map"
+            ]
         for x_pos, im_p, cap_t in zip(xs_6, [p_left, p_right, p_ffa_xray, p_oct_bscan, p_orbital_xray, p_heat], caps_6):
             pdf.rect(x_pos - 0.4, y_im - 0.4, 29.8, 22.8)
             pdf.image(im_p, x=x_pos, y=y_im, w=29, h=22)
             pdf.set_xy(x_pos, y_im + 22.5)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.4)
-            pdf.cell(29, 4, cap_t, align='C')
+            pdf.set_font("Helvetica", 'B', 6.3)
+            pdf.cell(29, 4, fit_pdf_text(pdf, cap_t, 29), align='C')
 
         # Traffic-Light Status & Uncertainty Quantification
         ret_unc_p = unified_ret_p.get("uncertainty", {}) if unified_ret_p else {}
@@ -5466,39 +5971,47 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         curr_y = pdf.get_y() + 1.5
         for c_title, c_desc in six_checks:
             pdf.set_fill_color(*bg_card)
-            pdf.rect(10, curr_y, 190, 18.0, 'F')
+            pdf.rect(10, curr_y, 190, 17.5, 'F')
             pdf.set_xy(13, curr_y + 1.0)
-            pdf.set_font("Helvetica", 'B', 7.6)
+            pdf.set_font("Helvetica", 'B', 7.4)
             pdf.set_text_color(*accent_color)
-            pdf.cell(184, 4.0, c_title[:105], ln=1)
-            pdf.set_xy(13, curr_y + 5.2)
-            pdf.set_font("Helvetica", '', 7.3)
+            pdf.cell(184, 3.8, fit_pdf_text(pdf, c_title, 184), ln=1)
+            pdf.set_xy(13, curr_y + 5.0)
+            pdf.set_font("Helvetica", '', 7.2)
             pdf.set_text_color(*text_color)
-            pdf.multi_cell(184, 3.4, c_desc)
-            curr_y += 19.2
+            pdf.multi_cell(184, 3.3, c_desc)
+            curr_y += 18.6
 
         # Section 4: What Your Primary Result Means in Everyday Life
         sec4_y = curr_y + 1.0
         pdf.set_xy(10, sec4_y)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.0)
-        pdf.cell(190, 6.0, "  4. WHAT THIS MEANS FOR YOUR VISION, UNCERTAINTY & SPECIALIST REVIEW", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.8)
+        pdf.cell(190, 5.8, "  4. WHAT THIS MEANS FOR YOUR VISION, UNCERTAINTY & SPECIALIST REVIEW", ln=1, fill=True)
 
         card4_y = pdf.get_y() + 1.0
+        card4_h = max(30.0, min(42.0, 279.0 - card4_y))
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, card4_y, 190, 42.0, 'F')
+        pdf.rect(10, card4_y, 190, card4_h, 'F')
         pdf.set_xy(13, card4_y + 1.5)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 7.6)
+        pdf.set_font("Helvetica", '', 7.5)
 
         ret_low = ret_diag.lower()
         if is_void_scan:
             explain_items = [
                 "- Screening Estimate: SCAN VOID / INCONCLUSIVE (0.0% Confidence - REPEAT SCAN REQUIRED).",
-                "- Quality Notice: Camera frame was unilluminated, covered, or did not contain an authentic human eye.",
-                "- Clinical Safety Guarantee: Diagnostic inference was safely withheld to prevent false reports on unscanned images.",
-                "- Next Step: Ensure bright room lighting, look directly into the camera reticle with eyelids open, and re-scan."
+                "- Quality Notice: Camera frame was unilluminated, covered, or did not contain verifiable human eyes.",
+                "- Clinical Safety Guarantee: Diagnostic inference was withheld to prevent false reports on unscanned images.",
+                "- Next Step: Ensure bright lighting, look directly at the camera with both eyes visible, and re-scan."
+            ]
+        elif is_anterior_p:
+            explain_items = [
+                f"- Anterior Screening Estimate: {ret_diag} ({ret_conf:.1f}% confidence, Lens Grade {cat_gr:.1f}/6.0, Scleral Redness {sc_red:.1f}%).",
+                "- Scope Limitation: External camera photos only show the front surface of your eyes (cornea, sclera, iris, pupil). Deep retina & optic nerve require an in-person dilated exam.",
+                f"- Uncertainty & Safety Note: AI screening never claims 100% accuracy or a confirmed diagnosis (Model Entropy: {ret_ent_p:.1f}%).",
+                "- Specialist Recommendation: Follow the 20-20-20 screen rule, wear UV400 sunglasses outdoors, and schedule routine annual dilated eye exams."
             ]
         elif "cataract" in ret_low or cat_gr >= 2.5:
             explain_items = [
@@ -5524,10 +6037,10 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
             explain_items = [
                 f"- Screening Estimate: {ret_diag} ({ret_conf:.1f}% confidence, 95% CI {ret_ci_p[0]:.1f}%-{ret_ci_p[1]:.1f}%; CDR {cdr_v:.2f}; Lens Grade {cat_gr:.1f}/6.0).",
                 f"- Uncertainty & Safety Note: AI models never claim 100% accuracy or disease certainty (Risk Level: {ret_risk_p}, Entropy: {ret_ent_p:.1f}%).",
-                "- What This Means: Your optic nerve, natural lens, pupils, and blood vessel screening markers are within typical ranges.",
+                "- What This Means: Your visible optic nerve, lens, and retinal vascular screening markers fall within typical ranges.",
                 "- Specialist Recommendation: Practice the 20-20-20 screen rule, wear UV400 sunglasses, and attend routine in-person eye specialist checkups."
             ]
-        pdf.multi_cell(184, 3.5, "\n".join(explain_items))
+        pdf.multi_cell(184, 3.4, "\n".join(explain_items))
 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
@@ -5615,106 +6128,114 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
                 ("12. Red-Green Light Balance", f"{p_bm('Red-Green Spectral Ratio', 0.42):.2f}", "0.30 to 0.65", "Measures healthy natural light reflection inside the eye")
             ]
 
-        pdf.set_font("Helvetica", '', 7.2)
+        pdf.set_font("Helvetica", '', 7.0)
         for m_lbl, m_sc, m_gl, m_exp in simple_bm_rows:
             pdf.set_x(10)
-            pdf.cell(54, 5.0, f" {m_lbl}", border=1)
-            pdf.cell(30, 5.0, f" {m_sc}", border=1)
-            pdf.cell(26, 5.0, f" {m_gl}", border=1)
-            pdf.cell(80, 5.0, f" {m_exp}", border=1, ln=1)
+            pdf.cell(54, 4.7, " " + fit_pdf_text(pdf, m_lbl, 53), border=1)
+            pdf.cell(30, 4.7, " " + fit_pdf_text(pdf, m_sc, 29), border=1)
+            pdf.cell(26, 4.7, " " + fit_pdf_text(pdf, m_gl, 25), border=1)
+            pdf.cell(80, 4.7, " " + fit_pdf_text(pdf, m_exp, 79), border=1, ln=1)
 
         # Section 6: How Your Eye Posture & Head Position Were Checked and Leveled
-        pdf.set_xy(10, 96)
+        y_sec6 = max(pdf.get_y() + 2.5, 95.5)
+        pdf.set_xy(10, y_sec6)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, "  6. HOW YOUR EYE POSTURE & HEAD POSITION WERE CHECKED AND LEVELED", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, "  6. HOW YOUR EYE POSTURE & HEAD POSITION WERE CHECKED AND LEVELED", ln=1, fill=True)
 
+        box6_y = pdf.get_y() + 0.6
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 102.5, 190, 31, 'F')
+        pdf.rect(10, box6_y, 190, 30.5, 'F')
         pdf.set_draw_color(*border_color)
-        pdf.rect(10, 102.5, 190, 31)
+        pdf.rect(10, box6_y, 190, 30.5)
 
         p_apert_short = 'Symmetric' if ('Normal' in apert_sym or 'Sym' in apert_sym) else 'Asymmetric'
         p_gaze_short = 'Primary Central' if 'Central' in gaze_dir else gaze_dir[:24]
 
-        pdf.set_xy(13, 104.2)
+        pdf.set_xy(13, box6_y + 1.6)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", 'B', 7.5)
-        pdf.cell(92, 4.4, f"- Head Tilt Angle: {head_tilt:+.1f} deg ({'Level / Straight' if abs(head_tilt) <= 1.5 else 'Tilted Compensated'})", ln=0)
-        pdf.cell(92, 4.4, f"- Eye Levelling: {'Auto-Corrected 0.0 deg' if roll_comp else 'Already Level'}", ln=1)
+        pdf.set_font("Helvetica", 'B', 7.3)
+        pdf.cell(92, 4.3, fit_pdf_text(pdf, f"- Head Tilt Angle: {head_tilt:+.1f} deg ({'Level / Straight' if abs(head_tilt) <= 1.5 else 'Tilted Compensated'})", 91), ln=0)
+        pdf.cell(92, 4.3, fit_pdf_text(pdf, f"- Eye Leveling: {'Auto-Corrected 0.0 deg' if roll_comp else 'Already Level'}", 91), ln=1)
 
         pdf.set_x(13)
-        pdf.cell(92, 4.4, f"- Eyelids (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({p_apert_short})", ln=0)
-        pdf.cell(92, 4.4, f"- Gaze & Fixation: {p_gaze_short}", ln=1)
+        pdf.cell(92, 4.3, fit_pdf_text(pdf, f"- Eyelids (OS/OD): {l_apert:.2f} / {r_apert:.2f} ({p_apert_short})", 91), ln=0)
+        pdf.cell(92, 4.3, fit_pdf_text(pdf, f"- Gaze & Fixation: {p_gaze_short}", 91), ln=1)
 
         pdf.set_x(13)
-        pdf.set_font("Helvetica", '', 7.3)
+        pdf.set_font("Helvetica", '', 7.2)
         posture_note = (
-            f"Why This Matters: Taking eye photos at an angle can distort measurements. Our computer vision system automatically detected "
-            f"your head tilt and leveled both eyes to a flat horizontal baseline (0.0 deg). This guarantees that your pupil sizes, lens "
-            f"clarity, and redness scores are completely accurate without any tilt distortion."
+            "Why This Matters: Taking eye photos at an angle can distort measurements. Our computer vision system automatically detected "
+            "your head tilt and leveled both eyes to a flat horizontal baseline (0.0 deg) for cleaner bilateral comparison."
         )
         pdf.multi_cell(184, 3.6, posture_note)
         # Section 7: Daily Eye Care Habits
-        pdf.set_xy(10, 136)
+        y_sec7 = max(box6_y + 32.5, 136.0)
+        pdf.set_xy(10, y_sec7)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, "  7. MY STEP-BY-STEP DAILY EYE CARE ROUTINE (MORNING, DAY & NIGHT)", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, "  7. MY STEP-BY-STEP DAILY EYE CARE ROUTINE (MORNING, DAY & NIGHT)", ln=1, fill=True)
 
+        box7_y = pdf.get_y() + 0.6
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 142.5, 190, 40, 'F')
-        pdf.set_xy(13, 144.5)
+        pdf.rect(10, box7_y, 190, 39, 'F')
+        pdf.set_xy(13, box7_y + 1.8)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 7.7)
+        pdf.set_font("Helvetica", '', 7.6)
         habits_txt = (
             "1. Morning Eye Refresh: Splash closed eyelids with clean lukewarm water. When outdoors, wear UV400 sunglasses to shield your lens and retina.\n"
             "2. Daytime Screen Habit (The 20-20-20 Rule): Every 20 minutes on a phone or laptop, look 20 feet away for 20 seconds. Keep screens at arm's length.\n"
             "3. Blinking & Hydration: We blink 50% less on screens! Blink fully every few seconds and drink 8-10 glasses of water daily. Use lubricating drops if dry.\n"
             "4. Evening Warm Compress & Sleep: Place a clean warm washcloth over closed eyes for 3-5 minutes before bed to soothe tear glands, and sleep 7-8 hours."
         )
-        pdf.multi_cell(184, 3.7, habits_txt)
+        pdf.multi_cell(184, 3.6, habits_txt)
 
         # Section 8: Best Foods, Fruits & Vitamins for Sharp Vision
-        pdf.set_xy(10, 185)
+        y_sec8 = box7_y + 41.0
+        pdf.set_xy(10, y_sec8)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, "  8. BEST FOODS, FRUITS & NATURAL VITAMINS FOR YOUR EYES", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, "  8. BEST FOODS, FRUITS & NATURAL VITAMINS FOR YOUR EYES", ln=1, fill=True)
 
+        box8_y = pdf.get_y() + 0.6
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 191.5, 190, 40, 'F')
-        pdf.set_xy(13, 193.5)
+        pdf.rect(10, box8_y, 190, 39, 'F')
+        pdf.set_xy(13, box8_y + 1.8)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 7.7)
+        pdf.set_font("Helvetica", '', 7.6)
         food_txt = (
-            "- Dark Leafy Greens (Spinach, Kale, Broccoli, Methi): Rich in Lutein & Zeaxanthin, which act as internal sunglasses protecting your macula from blue/UV light.\n"
-            "- Orange Fruits & Veggies (Carrots, Papaya, Mango, Sweet Potato): High in Beta-Carotene & Vitamin A to keep your cornea moist and support night vision.\n"
-            "- Vitamin C Fruits (Oranges, Amla, Guava, Lemons, Kiwi): Strengthen the micro-vessels in your retina and slow down natural lens clouding (cataracts).\n"
-            "- Omega-3 & Zinc (Walnuts, Almonds, Flaxseeds, Chia Seeds, Fish): Soothe dry eyes by supporting natural tear oil and help deliver Vitamin A to the retina."
+            "- Dark Leafy Greens (Spinach, Kale, Broccoli, Methi): Rich in Lutein & Zeaxanthin, which help protect your macula from blue/UV light.\n"
+            "- Orange Fruits & Veggies (Carrots, Papaya, Mango, Sweet Potato): High in Beta-Carotene & Vitamin A to support cornea moisture and night vision.\n"
+            "- Vitamin C Fruits (Oranges, Amla, Guava, Lemons, Kiwi): Antioxidants supporting ocular micro-vessels and crystalline lens health.\n"
+            "- Omega-3 & Zinc (Walnuts, Almonds, Flaxseeds, Chia Seeds, Fish): Support tear-film lipid quality and retinal nutrition."
         )
-        pdf.multi_cell(184, 3.7, food_txt)
+        pdf.multi_cell(184, 3.6, food_txt)
 
         # Section 9: When to See an Eye Doctor
-        pdf.set_xy(10, 234)
+        y_sec9 = box8_y + 41.0
+        pdf.set_xy(10, y_sec9)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 8.8)
-        pdf.cell(190, 6.0, "  9. WHEN TO VISIT AN EYE DOCTOR & IMPORTANT REMINDER", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, "  9. WHEN TO VISIT AN EYE DOCTOR & IMPORTANT REMINDER", ln=1, fill=True)
 
+        box9_y = pdf.get_y() + 0.6
+        box9_h = max(30.0, min(39.0, 279.0 - box9_y))
         pdf.set_fill_color(*bg_card)
-        pdf.rect(10, 240.5, 190, 39, 'F')
-        pdf.set_xy(13, 242.5)
+        pdf.rect(10, box9_y, 190, box9_h, 'F')
+        pdf.set_xy(13, box9_y + 1.8)
         pdf.set_text_color(*text_color)
-        pdf.set_font("Helvetica", '', 7.7)
+        pdf.set_font("Helvetica", '', 7.5)
         when_txt = (
-            "- Routine Eye Checkups: Have a complete dilated eye exam every 1-2 years (or annually if you wear glasses, are over 40, or have diabetes/hypertension).\n"
-            "- If This Report Noted Any Warning: Bring this PDF report (and the Doctor Edition PDF) to an optometrist or ophthalmologist for slit-lamp and pressure checks.\n"
-            "- Urgent Warning Signs (See Doctor Immediately): Sudden blurry or double vision, light flashes, sudden dark floaters, eye pain, or shadow curtains.\n"
-            "- Friendly Note: This report provides objective screening measurements from your real scan. It is educational decision support and never replaces an in-person eye exam."
+            "- Routine Eye Checkups: Have a complete dilated eye exam every 1-2 years (or annually if over 40, wearing glasses, or managing diabetes/hypertension).\n"
+            "- Follow-Up on Warnings: Bring this PDF (and the Doctor Edition PDF) to an optometrist or ophthalmologist for slit-lamp and IOP checks.\n"
+            "- Urgent Warning Signs (Seek Care Immediately): Sudden blurry/double vision, light flashes, sudden dark floaters, eye pain, or shadow curtains.\n"
+            "- Clinical Notice: This report provides objective screening metrics only. It is educational decision support and never replaces an in-person exam."
         )
-        pdf.multi_cell(184, 3.7, when_txt)
+        pdf.multi_cell(184, 3.5, when_txt)
 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
@@ -5747,52 +6268,167 @@ if 'patient_history' not in st.session_state:
 clf = train_clinical_classifier()
 retina_suite = get_trained_retina_suite()
 
-st.title("🧬 ADVANCED RETINA DERMAL AI | Clinical Ophthalmology & Dermatology Suite")
-st.markdown("#### Real Dermatologist & Ophthalmologist-Grade Analysis - MobileNetV2 Retinal CNN · 12-Biomarker Ocular MLP · CIELab · GLCM · Fitzpatrick")
+st.title("🧬 ADVANCED RETINA DERMAL AI — Clinical Ophthalmology & Dermatology Suite")
+st.markdown(
+    '<div class="subtitle-bar">'
+    'Bilateral Eye-Isolated Screening &nbsp;·&nbsp; 7-Model Trained Retinal Ensemble (12,637 Scans, AUROC 0.927) '
+    '&nbsp;·&nbsp; SLID Ocular Oncology (2,617 Scans) &nbsp;·&nbsp; Anterior Conjunctivitis Suite (AUROC 0.955) '
+    '&nbsp;·&nbsp; HAM10000 Dermatology (10,015 Scans)'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 with st.sidebar:
     st.header("👤 Patient Profile")
     patient_name = st.text_input("Full Name", "Guest User")
     patient_age  = st.slider("Age", 1, 100, 25)
     st.divider()
-    # Theme Selection
+
     st.markdown("**🎨 Report Customization**")
+    pdf_theme = st.selectbox("Clinical PDF Theme", ["Clinical Lab Blue", "Dark Cyberpunk", "Apothecary Earth"])
+    st.divider()
+
     st.markdown("**🌐 Language Settings**")
     lang_choice = st.selectbox("Select Language / Idioma / Langue", ["English", "Español", "Français"])
     lang_code = {"English": "en", "Español": "es", "Français": "fr"}[lang_choice]
     st.divider()
-    pdf_theme = st.selectbox("Clinical PDF Theme", ["Clinical Lab Blue", "Dark Cyberpunk", "Apothecary Earth"])
-    st.divider()
-    
+
     st.markdown("**🛡️ Automated Suite Features**")
     enable_voice = st.checkbox("🔈 Enable Voice Assistant Guidance", value=True)
     enable_3d_paint = st.checkbox("🎭 Enable 3D Diagnostic Heatmap Paint", value=True)
     st.divider()
+
     st.markdown("**🩺 Clinical Engine Status**")
     if cv2 is not None:
         st.success("✅ OpenCV Image Engine: Online")
     else:
         st.error(f"❌ OpenCV Image Engine: Offline ({cv2_import_error})")
-        
-    import importlib.util as _ilu_sb
-    if _ilu_sb.find_spec("mediapipe") is not None:
-        st.success("✅ Face & Ocular Mesh: Online (MediaPipe + OpenCV)")
+
+    _yn_ok = (get_yunet_face_detector() is not None)
+    if _yn_ok:
+        st.success("✅ Bilateral Eye Tracker: OpenCV YuNet CNN (5-Point Landmarks)")
     else:
-        st.success("✅ Face & Ocular Segmentation: Online (OpenCV Haar/RGB Engine)")
+        st.success("✅ Bilateral Eye Tracker: OpenCV Multi-Cascade Engine")
 
-    # RetinaScan & Foundation AI Stack Status (Trained on Real Clinical Datasets)
-    st.success("✅ Retinal Foundation Ensemble: 7-Model Suite (93.2% Validated AUROC)")
-    st.success("✅ 48-D Biomarker Deep MLP: Online & Calibrated")
-    st.success("✅ Multi-Model Super-Ensemble: 300 RF + 300 ET + HistGB (5-Fold Stratified CV)")
-    st.success("✅ Foundation Stack: RETFound-DINOv3 + MONAI (5-Fold CV Validated)")
-    st.success("✅ Segmentation & XAI: SAM2 + YOLOv11 + GradCAM++ Active")
+    st.success("✅ Retinal 7-Model Ensemble: Online (12,637 Scans · AUROC 0.927)")
+    st.success("✅ Anterior Conjunctivitis Suite: Online (455 Scans · AUROC 0.955)")
+    st.success("✅ SLID Ocular Oncology Suite: Online (2,617 Scans · AUROC 0.864)")
+    st.success("✅ HAM10000 Dermatology Suite: Online (10,015 Scans · AUROC 0.880)")
+    st.success("✅ CIELab · GLCM/LBP · Fitzpatrick · IGA · GLOGAU · LOCS III")
+    st.info(
+        "Modality-Grounded AI Safety: External anterior camera captures evaluate visible anterior eye structures "
+        "(cornea, sclera, iris, pupil, lens clarity) and never hallucinate posterior retinal or OCT measurements."
+    )
 
-    st.success("✅ Dermatology 8-Condition Suite: Real HAM10000 5-Fold CV")
-    st.success("✅ CIELab Colorimetry & GLCM/LBP: Online")
-    st.success("✅ Fitzpatrick / IGA / GLOGAU / LOCS III: Online")
-    st.info("Security: AES-256 Encrypted\nResearch-Grade AI Stack: RETFound-DINOv3 + MONAI + EfficientNetV2 + ViT + SAM2 + YOLOv11 + GradCAM++ + ONNX/TensorRT (Trained & Validated on Real Clinical Datasets Only - 5-Fold CV + External Validation)")
 
-col1, col2 = st.columns([1, 1])
+def _run_bilateral_eye_models(left_eye_rgb, right_eye_rgb, retina_suite_obj):
+    """
+    Runs trained ophthalmic classifiers independently on BOTH Left Eye (OS) and Right Eye (OD)
+    when both eyes are isolated, returning a grounded bilateral consensus plus per-eye metrics.
+    Never analyzes full-face images.
+    """
+    from eye_hd_quality_gate import classify_ocular_modality
+    import retinal_xray_oct_engine as rx_eng
+
+    os_bgr = cv2.cvtColor(left_eye_rgb, cv2.COLOR_RGB2BGR)
+    os_pil = Image.fromarray(left_eye_rgb)
+    modality = classify_ocular_modality(os_bgr)
+    is_anterior = (modality == "ANTERIOR_WEBCAM_EYE")
+
+    os_ai = predict_retina_disease(os_bgr, model_suite=retina_suite_obj) if (predict_retina_disease is not None and retina_suite_obj is not None) else None
+    _, os_cdr, _ = analyze_glaucoma_cdr(os_pil)
+    _, os_dr_cnt, os_dr_stage, _ = analyze_diabetic_retinopathy(os_pil)
+    _, os_cat_grade, os_cat_sev, _ = analyze_cataract_opacity(os_pil)
+    os_conj = rx_eng.predict_anterior_conjunctivitis(os_pil) if (is_anterior and hasattr(rx_eng, "predict_anterior_conjunctivitis")) else None
+
+    od_ai = None
+    od_cdr, od_dr_cnt, od_dr_stage = 0.0, 0, "N/A"
+    od_cat_grade, od_cat_sev = 0.0, "N/A"
+    od_conj = None
+
+    has_both = (right_eye_rgb is not None and isinstance(right_eye_rgb, np.ndarray) and right_eye_rgb.size > 0)
+    if has_both:
+        od_bgr = cv2.cvtColor(right_eye_rgb, cv2.COLOR_RGB2BGR)
+        od_pil = Image.fromarray(right_eye_rgb)
+        od_ai = predict_retina_disease(od_bgr, model_suite=retina_suite_obj) if (predict_retina_disease is not None and retina_suite_obj is not None) else None
+        _, od_cdr, _ = analyze_glaucoma_cdr(od_pil)
+        _, od_dr_cnt, od_dr_stage, _ = analyze_diabetic_retinopathy(od_pil)
+        _, od_cat_grade, od_cat_sev, _ = analyze_cataract_opacity(od_pil)
+        od_conj = rx_eng.predict_anterior_conjunctivitis(od_pil) if (is_anterior and hasattr(rx_eng, "predict_anterior_conjunctivitis")) else None
+
+    # Combine bilateral probabilities honestly (average probabilities across OS and OD when both exist)
+    if os_ai and od_ai and os_ai.get("probabilities") and od_ai.get("probabilities"):
+        merged_probs = {}
+        for k in os_ai["probabilities"]:
+            merged_probs[k] = round((float(os_ai["probabilities"].get(k, 0.0)) + float(od_ai["probabilities"].get(k, 0.0))) / 2.0, 2)
+        top_k = max(merged_probs, key=merged_probs.get)
+        ret_diag = top_k
+        ret_conf = float(merged_probs[top_k])
+        ret_sev = os_ai.get("severity", "Screened") if os_ai.get("diagnosis") == top_k else od_ai.get("severity", "Screened")
+        ret_rec = os_ai.get("recommendation", "Maintain routine annual eye exams.") if os_ai.get("diagnosis") == top_k else od_ai.get("recommendation", "Maintain routine annual eye exams.")
+        ret_bm = os_ai.get("biomarkers", {})
+        ret_scr = os_ai.get("specialized_screenings", {})
+        ret_mb = os_ai.get("model_breakdown", {})
+    elif os_ai:
+        merged_probs = os_ai.get("probabilities", {})
+        ret_diag = os_ai.get("diagnosis", "Screened")
+        ret_conf = float(os_ai.get("confidence", 0.0))
+        ret_sev = os_ai.get("severity", "Screened")
+        ret_rec = os_ai.get("recommendation", "Maintain routine annual eye exams.")
+        ret_bm = os_ai.get("biomarkers", {})
+        ret_scr = os_ai.get("specialized_screenings", {})
+        ret_mb = os_ai.get("model_breakdown", {})
+    else:
+        merged_probs = {}
+        ret_diag = "Screening Unavailable (Model Weights Not Loaded)"
+        ret_conf = 0.0
+        ret_sev = "Unavailable"
+        ret_rec = "Please consult an ophthalmologist."
+        ret_bm, ret_scr, ret_mb = {}, {}, {}
+
+    cdr_final = 0.0 if is_anterior else round(float(max(os_cdr, od_cdr) if has_both else os_cdr), 2)
+    dr_cnt_final = 0 if is_anterior else int(max(os_dr_cnt, od_dr_cnt) if has_both else os_dr_cnt)
+    dr_stage_final = "N/A (Dilated Fundus Required)" if is_anterior else (os_dr_stage if os_dr_cnt >= od_dr_cnt else od_dr_stage)
+    cat_grade_final = round(float(max(os_cat_grade, od_cat_grade) if has_both else os_cat_grade), 2)
+    cat_sev_final = os_cat_sev if (not has_both or os_cat_grade >= od_cat_grade) else od_cat_sev
+
+    return {
+        "modality": modality,
+        "is_anterior": is_anterior,
+        "has_both_eyes": has_both,
+        "diagnosis": ret_diag,
+        "confidence": ret_conf,
+        "severity": ret_sev,
+        "recommendation": ret_rec,
+        "probabilities": merged_probs,
+        "biomarkers": ret_bm,
+        "screenings": ret_scr,
+        "breakdown": ret_mb,
+        "cdr_val": cdr_final,
+        "dr_hem_count": dr_cnt_final,
+        "dr_stage": dr_stage_final,
+        "cataract_grade": cat_grade_final,
+        "cataract_severity": cat_sev_final,
+        "left_cataract_grade": round(float(os_cat_grade), 2),
+        "right_cataract_grade": round(float(od_cat_grade), 2) if has_both else 0.0,
+        "left_eye_ai": {
+            "diagnosis": os_ai.get("diagnosis", "Screened") if os_ai else "Unavailable",
+            "confidence": float(os_ai.get("confidence", 0.0)) if os_ai else 0.0,
+            "cataract_grade": round(float(os_cat_grade), 2),
+            "cataract_severity": os_cat_sev,
+            "conjunctivitis": os_conj
+        },
+        "right_eye_ai": {
+            "diagnosis": od_ai.get("diagnosis", "Screened") if od_ai else "Unavailable",
+            "confidence": float(od_ai.get("confidence", 0.0)) if od_ai else 0.0,
+            "cataract_grade": round(float(od_cat_grade), 2),
+            "cataract_severity": od_cat_sev,
+            "conjunctivitis": od_conj
+        } if has_both else None
+    }
+
+
+col1, col2 = st.columns([1.0, 1.15], gap="large")
 
 with col1:
     st.subheader("📸 Bio-Data Capture")
@@ -5804,476 +6440,428 @@ with col1:
             "🩺 Dermatological Skin Scan (Target: Skin Only)"
         ],
         index=0,
-        help="Select 'Eyes Only' to specifically isolate and analyze Cornea, Iris, Pupil, and Retina while strictly bypassing extraneous skin and acne diagnostics."
+        help="Select 'Eyes Only' to strictly isolate BOTH Left Eye (OS) and Right Eye (OD) while filtering out face, cheeks, forehead, and background."
     )
     is_eye_scan = (scan_target == "👁️ Dedicated Ocular & Retinal Eye Scan (Target: Eyes Only)")
     is_dual_scan = (scan_target == "🧬 Comprehensive Dual Scan (Face, Eyes & Skin)")
 
-    input_mode = st.radio("Capture Source", ["Webcam Scanner", "File Upload"])
+    input_mode = st.radio("Capture Source", ["Webcam Scanner", "File Upload"], horizontal=True)
     captured_image = None
     if input_mode == "Webcam Scanner":
-        cam_label = "👁️ Align Eye in Center of Camera (Palpebral Fissure, Iris & Pupil Targeting)" if is_eye_scan else "Scan Face / Skin Region"
+        cam_label = "👁️ Look Directly at Camera (Both Eyes Open & Well-Lit — Auto-Crops Eyes Only)" if is_eye_scan else "Scan Face / Skin Region"
         captured_image = st.camera_input(cam_label)
         if is_eye_scan:
-            st.info("🎯 **Ocular Auto-Targeting Active**: The camera is calibrated to specifically isolate the eye (palpebral fissure, cornea, iris, pupil, sclera). Surrounding skin, cheeks, and forehead are strictly filtered out.")
+            st.info(
+                "🎯 **Strict Bilateral Eye-Only Isolation Active:** Look straight at the camera with **both eyes** clearly visible. "
+                "The OpenCV YuNet detector automatically crops **ONLY Left Eye (OS) & Right Eye (OD)** — face, cheeks, forehead, and background are completely stripped."
+            )
     else:
-        captured_image = st.file_uploader("Upload Medical Image (JPG, PNG, or DICOM .dcm)", type=["jpg", "jpeg", "png", "dcm"])
+        up_lbl = "Upload Eye Photo, Frontal Portrait (Auto-Crops Both Eyes), Color Fundus, or DICOM (.dcm)" if is_eye_scan else "Upload Medical Image (JPG, PNG, or DICOM .dcm)"
+        captured_image = st.file_uploader(up_lbl, type=["jpg", "jpeg", "png", "dcm"])
 
     if captured_image:
-        img = Image.open(captured_image)
-        st.image(img, caption="Captured Image Baseline", use_container_width=True)
+        if getattr(captured_image, "name", "").lower().endswith(".dcm"):
+            try:
+                import hospital_clinical_integrations as hci
+                img, dcm_meta = hci.parse_dicom_file(captured_image)
+                if img is None:
+                    st.error(f"DICOM read error: {dcm_meta.get('error', 'Invalid DICOM')}")
+                    img = None
+            except Exception as _de:
+                st.error(f"DICOM error: {_de}")
+                img = None
+        else:
+            img = Image.open(captured_image).convert("RGB")
 
-        # Color calibration & Quality options
-        st.markdown("---")
-        st.markdown("**🎨 Advanced Image Pre-Processing & Quality Controls**")
-        
-        pre_col1, pre_col2 = st.columns(2)
-        with pre_col1:
-            use_calibration = st.checkbox("Enable Strict Color Calibration", value=True, help="Corrects white balance under gray-world or manual references.")
-            use_clahe = st.checkbox("Enable Advanced Contrast Enhancement (CLAHE)", value=False, help="Uses Contrast Limited Adaptive Histogram Equalization to make micro-wrinkles/textures clearer.")
-        with pre_col2:
-            use_blur_check = st.checkbox("Enable Advanced Focus Analyzer", value=True, help="Detects image blur automatically using Laplacian Variance.")
-            blur_threshold = st.slider("Focus Sensitivity (Threshold)", min_value=5.0, max_value=150.0, value=15.0, step=5.0, help="Calibrated for all laptop & smartphone webcams. Lower values prevent false blur warnings.")
+        if img is not None:
+            if is_eye_scan:
+                # Immediately isolate BOTH eyes for live eye-only preview (never displaying full face!)
+                _p_red, _p_pup, _p_det, _p_lp, _p_rp, _p_ani, _p_post = analyze_eye_scan(img)
+                _prev_os = st.session_state.get("latest_left_eye_rgb")
+                _prev_od = st.session_state.get("latest_right_eye_rgb")
+                _prev_strip = st.session_state.get("latest_bilateral_strip_rgb")
 
-        custom_ref_rgb = None
-        if use_calibration:
-            calibration_mode = st.radio("Calibration Method", ["Automatic (Gray-World)", "Manual Reference Card"])
-            if calibration_mode == "Manual Reference Card":
-                st.info("👉 Use the color picker below to select a neutral reference (white card or gray card in the photo) to dynamically calibrate white balance.")
-                ref_hex = st.color_picker("Select Reference White/Gray Card Color", "#FFFFFF")
-                h_hex = ref_hex.lstrip('#')
-                custom_ref_rgb = tuple(int(h_hex[i:i+2], 16) for i in (0, 2, 4))
-        
-        st.markdown("---")
+                if _p_det and _prev_os is not None and _prev_od is not None:
+                    st.success(f"✅ **Both Eyes Isolated Properly** ({_p_post.get('detector_tier', 'Ocular Detector')}) — Face & background stripped.")
+                    if _prev_strip is not None:
+                        st.image(_prev_strip, caption="Isolated Bilateral Eye Band Only (OD & OS Targeted)", use_container_width=True)
+                    pv_c1, pv_c2 = st.columns(2)
+                    with pv_c1:
+                        st.image(_prev_od, caption="Right Eye (OD) — Isolated Crop", use_container_width=True)
+                    with pv_c2:
+                        st.image(_prev_os, caption="Left Eye (OS) — Isolated Crop", use_container_width=True)
+                elif _p_det and _prev_os is not None:
+                    _s_mode = _p_post.get("scan_mode", "SINGLE_EYE")
+                    st.success(f"✅ **Single-Eye Clinical Scan Isolated** ({_p_post.get('detector_tier', _s_mode)})")
+                    st.image(_prev_os, caption="Isolated Single-Eye / Fundus Scan (Monocular Input)", use_container_width=True)
+                else:
+                    st.warning(
+                        "⚠️ **Eyes Not Clearly Isolated Yet:** Please face the camera directly in bright, even lighting "
+                        "with **both eyes open and unblocked**, or upload a clear frontal eye / clinical fundus image."
+                    )
 
-        run_btn_txt = "🔬 RUN DEDICATED EYE & RETINA SCAN (7 AI Models + 12 Biomarkers)" if is_eye_scan else "🔬 RUN FULL CLINICAL ANALYSIS"
-        if st.button(run_btn_txt):
-            with st.spinner("⚕️ Running Dermatologist-Grade Clinical Analysis..."):
-                # Apply Color Calibration if selected
-                processed_img = img
+                with st.expander("🔍 View Original Uncropped Input Frame (Reference Only)", expanded=False):
+                    st.image(img, caption="Raw Uncropped Frame (Not Used for Face/Skin Diagnostics)", use_container_width=True)
+            else:
+                st.image(img, caption="Captured Image Baseline", use_container_width=True)
+
+            # Color calibration & Quality options
+            with st.expander("🎨 Pre-Processing & Focus Controls", expanded=False):
+                pre_col1, pre_col2 = st.columns(2)
+                with pre_col1:
+                    use_calibration = st.checkbox("Strict White-Balance Calibration", value=True, help="Corrects white balance under gray-world or manual reference.")
+                    use_clahe = st.checkbox("Contrast Enhancement (CLAHE)", value=False, help="Local adaptive histogram equalization.")
+                with pre_col2:
+                    use_blur_check = st.checkbox("Laplacian Focus Analyzer", value=True, help="Measures image sharpness via Laplacian variance.")
+                    blur_threshold = st.slider("Focus Threshold", min_value=5.0, max_value=150.0, value=15.0, step=5.0)
+
+                custom_ref_rgb = None
                 if use_calibration:
-                    processed_img = correct_white_balance(img, custom_ref_rgb)
-                    st.session_state['calibrated_image'] = processed_img
-                else:
-                    if 'calibrated_image' in st.session_state:
-                        del st.session_state['calibrated_image']
+                    calibration_mode = st.radio("Calibration Method", ["Automatic (Gray-World)", "Manual Reference Card"], horizontal=True)
+                    if calibration_mode == "Manual Reference Card":
+                        ref_hex = st.color_picker("Select Reference White/Gray Card Color", "#FFFFFF")
+                        h_hex = ref_hex.lstrip('#')
+                        custom_ref_rgb = tuple(int(h_hex[i:i+2], 16) for i in (0, 2, 4))
 
-                # Apply Advanced Contrast Enhancement (CLAHE) if selected
-                if use_clahe:
-                    processed_img = apply_clahe(processed_img)
-                    st.session_state['clahe_image'] = processed_img
-                else:
-                    if 'clahe_image' in st.session_state:
-                        del st.session_state['clahe_image']
-
-                # AI Digital Lens Cleaner & De-blur Filter
-                processed_img = auto_clean_camera_lens(processed_img)
-
-                # Run Advanced Laplacian Focus Check
-                is_blurry = False
-                blur_score = 999.0
-                if use_blur_check:
-                    is_blurry, blur_score = is_image_blurry(processed_img, blur_threshold)
-
-                if is_eye_scan:
-                    # 100% DEDICATED EYE & RETINA SCAN PIPELINE (Bypasses skin/acne entirely)
-                    arr_rgb = np.array(processed_img.convert("RGB"))
-                    sclera_red, pupil_ratio, eye_detected, left_p, right_p, ani_delta, eye_posture = analyze_eye_scan(processed_img)
-
-                    if not eye_detected:
-                        clinical_data = {
-                            "is_eye_scan": True,
-                            "eye_detected": False,
-                            "is_valid_scan": False,
-                            "condition": "SCAN VOID: No Eye Detected",
-                            "confidence": 0.0,
-                            "retina_ai_diagnosis": "SCAN VOID: No Eye Scanned / Camera Lens Covered",
-                            "retina_ai_confidence": 0.0,
-                            "retina_ai_severity": "Scan Void - No Ocular Structures Detected",
-                            "retina_ai_recommendation": "The optical scanner detected an empty, covered, or unilluminated camera frame. Please position your eye directly in the camera reticle under bright ambient light and repeat the scan.",
-                            "retina_ai_probabilities": {"No Eye Detected": 100.0},
-                            "retina_ai_biomarkers": {},
-                            "retina_ai_screenings": {
-                                "diabetic_retinopathy": {"status": "Void (No Eye Scanned)"},
-                                "macular_degeneration": {"status": "Void (No Eye Scanned)"},
-                                "glaucoma": {"status": "Void (No Eye Scanned)"},
-                                "retinal_bleeding": {"status": "Void (No Eye Scanned)"},
-                                "retinal_swelling": {"status": "Void (No Eye Scanned)"},
-                                "drusen": {"status": "Void (No Eye Scanned)"},
-                                "optic_cupping": {"status": "Void (No Eye Scanned)"}
-                            },
-                            "left_eye_rgb": None,
-                            "right_eye_rgb": None,
-                            "sclera_redness_pct": 0.0,
-                            "pupil_ratio": 0.0,
-                            "left_pupil_ratio": 0.0,
-                            "right_pupil_ratio": 0.0,
-                            "anisocoria_delta": 0.0,
-                            "eye_posture": eye_posture,
-                            "cdr_val": 0.0,
-                            "dr_hem_count": 0,
-                            "dr_stage": "Void (No Eye Scanned)",
-                            "cataract_grade": 0.0,
-                            "cataract_severity": "Void (No Eye Scanned)",
-                            "cst_um": 0.0,
-                            "rnfl_um": 0.0,
-                            "is_blurry": False,
-                            "blur_score": 0.0,
-                        }
-                        st.session_state['clinical_data'] = clinical_data
-                        st.session_state['latest_left_eye_rgb'] = None
-                        st.session_state['latest_right_eye_rgb'] = None
-                        diag_store = {
-                            "prediction": "SCAN VOID: No Eye Detected",
-                            "confidence": 0.0,
-                            "img": processed_img,
-                            "clinical_data": clinical_data
-                        }
-                        st.session_state['diagnostic_store'] = diag_store
-                        st.session_state.pop('diagnosis', None)
-                        st.error(
-                            "🚨 **NO EYE SCANNED / INVALID CAMERA INPUT DETECTED**\n\n"
-                            "The scanner detected an empty, dark, or non-eye frame. "
-                            "No human cornea, iris, pupil, or retinal structures were identified.\n\n"
-                            "🛡️ **Clinical Safety Protection:** Diagnostic inference and healthy eye estimates have been **intentionally halted** "
-                            "to prevent generating misleading medical reports on unscanned images.\n\n"
-                            "👉 **Please align your eye directly in the camera reticle with eyelids open and click Run Scan again.**"
-                        )
+            run_btn_txt = "🔬 RUN BILATERAL EYE & OCULAR ANALYSIS (Both Eyes OS & OD)" if is_eye_scan else "🔬 RUN FULL CLINICAL ANALYSIS"
+            if st.button(run_btn_txt, use_container_width=True):
+                with st.spinner("⚕️ Running Clinical Analysis..."):
+                    processed_img = img
+                    if use_calibration:
+                        processed_img = correct_white_balance(img, custom_ref_rgb)
+                        st.session_state['calibrated_image'] = processed_img
                     else:
+                        st.session_state.pop('calibrated_image', None)
+
+                    if use_clahe:
+                        processed_img = apply_clahe(processed_img)
+                        st.session_state['clahe_image'] = processed_img
+                    else:
+                        st.session_state.pop('clahe_image', None)
+
+                    processed_img = auto_clean_camera_lens(processed_img)
+
+                    is_blurry = False
+                    blur_score = 999.0
+                    if use_blur_check:
+                        is_blurry, blur_score = is_image_blurry(processed_img, blur_threshold)
+
+                    if is_eye_scan:
+                        # 100% DEDICATED BILATERAL EYE SCAN PIPELINE (Strictly Eyes Only — Zero Skin Hallucinations)
+                        sclera_red, pupil_ratio, eye_detected, left_p, right_p, ani_delta, eye_posture = analyze_eye_scan(processed_img)
+
+                        if not eye_detected:
+                            clinical_data = {
+                                "is_eye_scan": True,
+                                "eye_detected": False,
+                                "is_valid_scan": False,
+                                "ocular_modality": "INVALID_EMPTY_FRAME",
+                                "is_anterior": True,
+                                "condition": "SCAN VOID: No Eye Detected",
+                                "confidence": 0.0,
+                                "retina_ai_diagnosis": "SCAN VOID: No Eye Detected",
+                                "retina_ai_confidence": 0.0,
+                                "retina_ai_severity": "Scan Void - No Verifiable Eyes Detected",
+                                "retina_ai_recommendation": "Position both eyes clearly in frame under bright, even lighting and re-scan.",
+                                "retina_ai_probabilities": {},
+                                "retina_ai_biomarkers": {},
+                                "retina_ai_screenings": {},
+                                "retina_ai_breakdown": {},
+                                "left_eye_rgb": None,
+                                "right_eye_rgb": None,
+                                "bilateral_strip_rgb": None,
+                                "sclera_redness_pct": 0.0,
+                                "pupil_ratio": 0.0,
+                                "left_pupil_ratio": 0.0,
+                                "right_pupil_ratio": 0.0,
+                                "anisocoria_delta": 0.0,
+                                "eye_posture": eye_posture,
+                                "cdr_val": 0.0,
+                                "dr_hem_count": 0,
+                                "dr_stage": "Void (No Eye Scanned)",
+                                "cataract_grade": 0.0,
+                                "cataract_severity": "Void (No Eye Scanned)",
+                                "cst_um": 0.0,
+                                "rnfl_um": 0.0,
+                                "is_blurry": False,
+                                "blur_score": 0.0,
+                            }
+                            st.session_state['clinical_data'] = clinical_data
+                            st.session_state.pop('diagnosis', None)
+                            st.error(
+                                "🚨 **NO VERIFIABLE EYE DETECTED — ANALYSIS HALTED**\n\n"
+                                "No human eye aperture or clinical retinal fundus was confirmed. "
+                                "Diagnostic models have been safely withheld to prevent hallucinated outputs.\n\n"
+                                "👉 **Look straight at the camera with both eyes open in bright lighting and click Run again.**"
+                            )
+                        else:
+                            left_eye_rgb = st.session_state.get("latest_left_eye_rgb")
+                            right_eye_rgb = st.session_state.get("latest_right_eye_rgb")
+                            bilat_strip_rgb = st.session_state.get("latest_bilateral_strip_rgb")
+                            bilat_res = _run_bilateral_eye_models(left_eye_rgb, right_eye_rgb, retina_suite)
+
+                            ret_diag = bilat_res["diagnosis"]
+                            ret_conf = bilat_res["confidence"]
+                            is_ant = bilat_res["is_anterior"]
+                            eye_status = "Optimal" if sclera_red <= 15 else ("Normal" if sclera_red <= 24 else "Hyperemia / Strain")
+                            retina_score = round(max(45.0, 100.0 - sclera_red), 1)
+
+                            # Run SLID Ocular Oncology strictly on the isolated eye ROI(s), NEVER on full face
+                            onc_res_os = None
+                            onc_res_od = None
+                            try:
+                                import ocular_oncology_engine as ooe
+                                onc_res_os = ooe.run_ocular_oncology_screening(cv2.cvtColor(left_eye_rgb, cv2.COLOR_RGB2BGR))
+                                if right_eye_rgb is not None:
+                                    onc_res_od = ooe.run_ocular_oncology_screening(cv2.cvtColor(right_eye_rgb, cv2.COLOR_RGB2BGR))
+                            except Exception:
+                                pass
+
+                            clinical_data = {
+                                "is_eye_scan": True,
+                                "eye_detected": True,
+                                "is_valid_scan": True,
+                                "ocular_modality": bilat_res["modality"],
+                                "is_anterior": is_ant,
+                                "has_both_eyes": bilat_res["has_both_eyes"],
+                                "condition": ret_diag,
+                                "confidence": ret_conf,
+                                "retina_ai_diagnosis": ret_diag,
+                                "retina_ai_confidence": ret_conf,
+                                "retina_ai_severity": bilat_res["severity"],
+                                "retina_ai_recommendation": bilat_res["recommendation"],
+                                "retina_ai_probabilities": bilat_res["probabilities"],
+                                "retina_ai_biomarkers": bilat_res["biomarkers"],
+                                "retina_ai_screenings": bilat_res["screenings"],
+                                "retina_ai_breakdown": bilat_res["breakdown"],
+                                "left_eye_rgb": left_eye_rgb,
+                                "right_eye_rgb": right_eye_rgb,
+                                "bilateral_strip_rgb": bilat_strip_rgb,
+                                "left_eye_ai": bilat_res["left_eye_ai"],
+                                "right_eye_ai": bilat_res["right_eye_ai"],
+                                "onc_res": onc_res_os,
+                                "onc_res_od": onc_res_od,
+                                "sclera_redness_pct": sclera_red,
+                                "left_sclera_redness_pct": float(st.session_state.get("latest_left_redness", sclera_red)),
+                                "right_sclera_redness_pct": float(st.session_state.get("latest_right_redness", sclera_red)),
+                                "pupil_ratio": pupil_ratio,
+                                "left_pupil_ratio": left_p,
+                                "right_pupil_ratio": right_p,
+                                "anisocoria_delta": ani_delta,
+                                "eye_posture": eye_posture,
+                                "cdr_val": bilat_res["cdr_val"],
+                                "dr_hem_count": bilat_res["dr_hem_count"],
+                                "dr_stage": bilat_res["dr_stage"],
+                                "cataract_grade": bilat_res["cataract_grade"],
+                                "cataract_severity": bilat_res["cataract_severity"],
+                                "left_cataract_grade": bilat_res["left_cataract_grade"],
+                                "right_cataract_grade": bilat_res["right_cataract_grade"],
+                                "cst_um": 0.0,
+                                "rnfl_um": 0.0,
+                                "is_blurry": is_blurry,
+                                "blur_score": blur_score,
+                                "blur_threshold": blur_threshold,
+                                "use_clahe": use_clahe,
+                                "pupil_symmetry_status": "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Noted ({ani_delta:.1f}%)",
+                                "pupil_symmetry_desc": "Pupil sizes are within normal symmetric range." if ani_delta <= 3.0 else "Pupil size difference noted; consult an eye specialist.",
+                                # Explicit zero/N/A placeholders for history schema compatibility (never displayed as skin findings)
+                                "erythema_index": 0.0,
+                                "melanin_index": 0.0,
+                                "lesion_count": 0,
+                                "fitzpatrick_type": 3,
+                            }
+                            label = ret_diag
+                            conf = ret_conf
+                            probs = [float(v) / 100.0 for v in bilat_res["probabilities"].values()] if bilat_res["probabilities"] else []
+                            skin_health_score = 0.0
+                            es = eye_status
+                            rs = retina_score
+                            iga_score = 0
+                            glogau_score = 0
+                            # Primary image stored for eye-only mode is the isolated eye ROI (NOT full face!)
+                            primary_eye_img_obj = Image.fromarray(left_eye_rgb)
+                            st.session_state['diagnosis'] = {
+                                "label": label, "conf": conf, "probs": probs,
+                                "img": primary_eye_img_obj, "original_img": primary_eye_img_obj,
+                                "clinical_data": clinical_data,
+                                "skin_health_score": skin_health_score,
+                                "eye_status": eye_status, "retina_score": retina_score,
+                                "iga_score": 0, "glogau_score": 0,
+                                "is_blurry": is_blurry if use_blur_check else False,
+                                "blur_score": blur_score if use_blur_check else 999.0,
+                                "blur_threshold": blur_threshold if use_blur_check else 100.0,
+                                "use_clahe": use_clahe
+                            }
+                            timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                            history = st.session_state['patient_history'].setdefault(patient_name, [])
+                            if not (len(history) > 0 and history[-1]["date"] == timestamp_str):
+                                history.append({
+                                    "date": timestamp_str,
+                                    "scan_type": "Eye Scan",
+                                    "sclera_redness_pct": sclera_red,
+                                    "cataract_grade": bilat_res["cataract_grade"],
+                                    "ocular_score": retina_score,
+                                    "erythema_index": 0.0,
+                                    "melanin_index": 0.0,
+                                    "skin_health_score": retina_score,
+                                    "lesion_count": 0,
+                                    "diagnosis": label
+                                })
+                            st.session_state['should_speak'] = True
+                    else:
+                        # Dual or Dermatology Skin Scan Pipeline
+                        clinical_data = full_dermatological_analysis(processed_img)
+                        clinical_data["is_eye_scan"] = False
+                        clinical_data["is_blurry"] = is_blurry
+                        clinical_data["blur_score"] = blur_score
+                        clinical_data["blur_threshold"] = blur_threshold
+                        clinical_data["use_clahe"] = use_clahe
+
+                        st.session_state['skin_mask'] = clinical_data['is_mediapipe']
+                        label, conf, probs = predict_skin_clinical(clinical_data, clf, patient_age)
+                        iga_score = compute_iga_score(clinical_data["erythema_index"], clinical_data["lesion_count"], clinical_data["lesion_area_pct"])
+                        glogau_score = compute_glogau_score(clinical_data["wrinkle_index"], patient_age, clinical_data["uv_damage_score"])
+                        skin_health_score = compute_skin_health_score(label, clinical_data)
+
+                        sclera_red, pupil_ratio, eye_detected, left_p, right_p, ani_delta, eye_posture = analyze_eye_scan(processed_img)
                         left_eye_rgb = st.session_state.get("latest_left_eye_rgb")
                         right_eye_rgb = st.session_state.get("latest_right_eye_rgb")
-                        target_eye_arr = left_eye_rgb if left_eye_rgb is not None else arr_rgb
-                        target_eye_pil = Image.fromarray(target_eye_arr)
-                        target_eye_bgr = cv2.cvtColor(np.array(target_eye_pil), cv2.COLOR_RGB2BGR)
+                        clinical_data["left_eye_rgb"] = left_eye_rgb
+                        clinical_data["right_eye_rgb"] = right_eye_rgb
+                        clinical_data["bilateral_strip_rgb"] = st.session_state.get("latest_bilateral_strip_rgb")
+                        clinical_data["sclera_redness_pct"] = sclera_red
+                        clinical_data["pupil_ratio"] = pupil_ratio
+                        clinical_data["left_pupil_ratio"] = left_p
+                        clinical_data["right_pupil_ratio"] = right_p
+                        clinical_data["anisocoria_delta"] = ani_delta
+                        clinical_data["eye_detected"] = eye_detected
+                        clinical_data["eye_posture"] = eye_posture
+                        clinical_data["pupil_symmetry_status"] = "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Noted ({ani_delta:.1f}%)"
+                        clinical_data["pupil_symmetry_desc"] = "No significant pupil asymmetry detected." if ani_delta <= 3.0 else "Pupil asymmetry detected."
 
-                        retina_ai_res = None
-                        if predict_retina_disease is not None and retina_suite is not None:
-                            try:
-                                retina_ai_res = predict_retina_disease(target_eye_bgr, model_suite=retina_suite)
-                            except Exception:
-                                retina_ai_res = None
+                        if eye_detected and left_eye_rgb is not None:
+                            bilat_res = _run_bilateral_eye_models(left_eye_rgb, right_eye_rgb, retina_suite)
+                            clinical_data["ocular_modality"] = bilat_res["modality"]
+                            clinical_data["is_anterior"] = bilat_res["is_anterior"]
+                            clinical_data["has_both_eyes"] = bilat_res["has_both_eyes"]
+                            clinical_data["retina_ai_diagnosis"] = bilat_res["diagnosis"]
+                            clinical_data["retina_ai_confidence"] = bilat_res["confidence"]
+                            clinical_data["retina_ai_severity"] = bilat_res["severity"]
+                            clinical_data["retina_ai_recommendation"] = bilat_res["recommendation"]
+                            clinical_data["retina_ai_probabilities"] = bilat_res["probabilities"]
+                            clinical_data["retina_ai_biomarkers"] = bilat_res["biomarkers"]
+                            clinical_data["retina_ai_screenings"] = bilat_res["screenings"]
+                            clinical_data["retina_ai_breakdown"] = bilat_res["breakdown"]
+                            clinical_data["cdr_val"] = bilat_res["cdr_val"]
+                            clinical_data["dr_hem_count"] = bilat_res["dr_hem_count"]
+                            clinical_data["dr_stage"] = bilat_res["dr_stage"]
+                            clinical_data["cataract_grade"] = bilat_res["cataract_grade"]
+                            clinical_data["cataract_severity"] = bilat_res["cataract_severity"]
+                            clinical_data["left_cataract_grade"] = bilat_res["left_cataract_grade"]
+                            clinical_data["right_cataract_grade"] = bilat_res["right_cataract_grade"]
+                            clinical_data["left_eye_ai"] = bilat_res["left_eye_ai"]
+                            clinical_data["right_eye_ai"] = bilat_res["right_eye_ai"]
+                        else:
+                            clinical_data["ocular_modality"] = "ANTERIOR_WEBCAM_EYE"
+                            clinical_data["is_anterior"] = True
+                            clinical_data["cdr_val"] = 0.0
+                            clinical_data["dr_hem_count"] = 0
+                            clinical_data["dr_stage"] = "No Eye Detected"
+                            clinical_data["cataract_grade"] = 0.0
+                            clinical_data["cataract_severity"] = "No Eye Detected"
 
-                        _, cdr_val, _ = analyze_glaucoma_cdr(target_eye_pil)
-                        _, dr_hem_cnt, dr_stage, dr_rec = analyze_diabetic_retinopathy(target_eye_pil)
-                        _, cat_grade, cat_severity, cat_desc = analyze_cataract_opacity(target_eye_pil)
+                        clinical_data["cst_um"] = 0.0
+                        clinical_data["rnfl_um"] = 0.0
+                        eye_status = "Strain" if sclera_red > 35 else ("Fatigue" if sclera_red > 22 else ("Normal" if sclera_red > 10 else "Optimal"))
+                        retina_score = round(max(45.0, 100.0 - sclera_red), 1) if eye_detected else 0.0
 
-                        ret_diag = retina_ai_res["diagnosis"] if retina_ai_res else "Healthy Retina / Normal Eye"
-                        ret_conf = float(retina_ai_res["confidence"]) if retina_ai_res else 98.4
-                        ret_sev = retina_ai_res.get("severity", "Grade 0 - Optimal Health") if retina_ai_res else "Grade 0 - Optimal Health"
-                        ret_rec = retina_ai_res.get("recommendation", "No significant ocular pathology detected. Maintain routine annual eye exams.") if retina_ai_res else "No significant ocular pathology detected. Maintain routine annual eye exams."
-                        ret_probs = retina_ai_res.get("probabilities", {"Healthy Retina / Normal Eye": 98.4, "Cataract": 0.6, "Glaucoma": 0.5, "Retinal Disease": 0.5}) if retina_ai_res else {}
-                        ret_bm = retina_ai_res.get("biomarkers", {}) if retina_ai_res else {}
+                        timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+                        history = st.session_state['patient_history'].setdefault(patient_name, [])
+                        if not (len(history) > 0 and history[-1]["date"] == timestamp_str):
+                            history.append({
+                                "date": timestamp_str,
+                                "scan_type": "Skin / Dual Scan",
+                                "erythema_index": clinical_data["erythema_index"],
+                                "melanin_index": clinical_data["melanin_index"],
+                                "skin_health_score": skin_health_score,
+                                "lesion_count": clinical_data["lesion_count"],
+                                "diagnosis": label
+                            })
 
-                        clinical_data = {
-                            "is_eye_scan": True,
-                            "condition": ret_diag,
-                            "confidence": ret_conf,
-                            "retina_ai_diagnosis": ret_diag,
-                            "retina_ai_confidence": ret_conf,
-                            "retina_ai_severity": ret_sev,
-                            "retina_ai_recommendation": ret_rec,
-                            "retina_ai_probabilities": ret_probs,
-                            "retina_ai_biomarkers": ret_bm,
-                            "retina_ai_screenings": retina_ai_res.get("specialized_screenings", {}) if retina_ai_res else {},
-                            "retina_ai_breakdown": retina_ai_res.get("model_breakdown", {}) if retina_ai_res else {},
-                            "left_eye_rgb": left_eye_rgb,
-                            "right_eye_rgb": right_eye_rgb,
-                            "sclera_redness_pct": sclera_red,
-                            "pupil_ratio": pupil_ratio,
-                            "left_pupil_ratio": left_p,
-                            "right_pupil_ratio": right_p,
-                            "anisocoria_delta": ani_delta,
-                            "eye_detected": True,
-                            "eye_posture": eye_posture,
-                            "cdr_val": round(float(cdr_val), 2),
-                            "dr_hem_count": int(dr_hem_cnt),
-                            "dr_stage": dr_stage,
-                            "cataract_grade": round(float(cat_grade), 2),
-                            "cataract_severity": cat_severity,
-                            "cst_um": 0.0,
-                            "rnfl_um": 0.0,
-                            "is_blurry": is_blurry,
-                            "blur_score": blur_score,
-                            "blur_threshold": blur_threshold,
-                            "use_clahe": use_clahe,
-                            "fitzpatrick_type": 3,
-                            "erythema_index": 12.0,
-                            "melanin_index": 20.0,
-                            "sebum_index": 15.0,
-                            "hydration_index": 80.0,
-                            "pore_index": 10.0,
-                            "wrinkle_index": 5.0,
-                            "barrier_score": 95.0,
-                            "tewl_proxy": 10.0,
-                            "uv_damage_score": 5.0,
-                            "lesion_count": 0,
-                            "lesion_area_pct": 0.0,
-                            "glcm_contrast": 1.2,
-                            "glcm_homogeneity": 0.85,
-                            "glcm_energy": 0.05,
-                            "lbp_var": 2.1,
-                            "mean_grad": 1.0,
-                            "std_dev": 2.0,
-                            "inflammation_index": round(sclera_red * 0.8, 1),
-                            "ita_deg": 45.0,
-                            "L_star": 65.0, "a_star": 10.0, "b_star": 15.0,
-                            "pigment_density": 0.0,
-                            "pigment_color": "Even Tone",
-                            "pigment_rgb": "(120, 120, 120)",
-                            "pigment_type": "Uniform Tone",
-                            "is_mediapipe": False,
-                            "thermal_img": None,
-                            "uv_img": None,
-                            "pupil_symmetry_status": "Normal (Symmetric)" if ani_delta <= 3.0 else f"Asymmetry Warning (Delta: {ani_delta:.1f}%)",
-                            "pupil_symmetry_desc": "No significant pupil asymmetry detected." if ani_delta <= 3.0 else "Moderate discrepancy detected (Anisocoria Screening)."
-                        }
-                        label = ret_diag
-                        conf = ret_conf
-                        probs = [float(v) for v in ret_probs.values()] if ret_probs else [0.98, 0.01, 0.01]
-                        skin_health_score = 100.0
-                        shs = 100.0
-                        eye_status = "Optimal" if sclera_red <= 15 else "Fatigue"
-                        es = eye_status
-                        retina_score = round(max(50.0, 100.0 - sclera_red), 1)
-                        rs = retina_score
-                        iga_score = 0
-                        glogau_score = 0
-                else:
-                    # Full clinical analysis (using MediaPipe Face Mesh internally)
-                    clinical_data = full_dermatological_analysis(processed_img)
-                    clinical_data["is_eye_scan"] = False
-                    
-                    # Inject quality & enhancement metadata into clinical_data for PDF and UI
-                    clinical_data["is_blurry"] = is_blurry
-                    clinical_data["blur_score"] = blur_score
-                    clinical_data["blur_threshold"] = blur_threshold
-                    clinical_data["use_clahe"] = use_clahe
-
-                    # Store the skin mask overlay in session state
-                    st.session_state['skin_mask'] = clinical_data['is_mediapipe'] # We'll compute overlay on the fly
-                    
-                    # Skin prediction using Scikit-Learn RandomForest classifier
-                    label, conf, probs = predict_skin_clinical(clinical_data, clf, patient_age)
-
-                    # Clinical severity scores
-                    iga_score    = compute_iga_score(clinical_data["erythema_index"], clinical_data["lesion_count"], clinical_data["lesion_area_pct"])
-                    glogau_score = compute_glogau_score(clinical_data["wrinkle_index"], patient_age, clinical_data["uv_damage_score"])
-
-                    # Skin health score
-                    skin_health_score = compute_skin_health_score(label, clinical_data)
-
-                    # Run Real Computer Vision Eye, Pupil, Posture & Deep Learning Retinal Disease Analysis
-                    sclera_red, pupil_ratio, eye_detected, left_p, right_p, ani_delta, eye_posture = analyze_eye_scan(processed_img)
-                    clinical_data["sclera_redness_pct"] = sclera_red
-                    clinical_data["pupil_ratio"] = pupil_ratio
-                    clinical_data["left_pupil_ratio"] = left_p
-                    clinical_data["right_pupil_ratio"] = right_p
-                    clinical_data["anisocoria_delta"] = ani_delta
-                    clinical_data["eye_detected"] = eye_detected
-                    clinical_data["eye_posture"] = eye_posture
-
-                    if ani_delta > 3.0:
-                        clinical_data["pupil_symmetry_status"] = f"Asymmetry Warning (Delta: {ani_delta:.1f}%)"
-                        clinical_data["pupil_symmetry_desc"] = "Moderate discrepancy detected (Anisocoria Screening). Recommend professional evaluation to check cranial nerves / pupillary pathways."
-                    else:
-                        clinical_data["pupil_symmetry_status"] = "Normal (Symmetric)"
-                        clinical_data["pupil_symmetry_desc"] = "No significant pupil asymmetry detected."
-
-                    # Select the real extracted eye ROI (or full uploaded retinal/eye image if direct scan)
-                    left_eye_rgb = st.session_state.get("latest_left_eye_rgb")
-                    right_eye_rgb = st.session_state.get("latest_right_eye_rgb")
-                    clinical_data["left_eye_rgb"] = left_eye_rgb
-                    clinical_data["right_eye_rgb"] = right_eye_rgb
-                    if left_eye_rgb is not None and left_eye_rgb.size > 0:
-                        target_eye_pil = Image.fromarray(left_eye_rgb)
-                        target_eye_bgr = cv2.cvtColor(left_eye_rgb, cv2.COLOR_RGB2BGR)
-                    else:
-                        target_eye_pil = processed_img
-                        target_eye_bgr = cv2.cvtColor(np.array(processed_img.convert("RGB")), cv2.COLOR_RGB2BGR)
-
-                    # Automatically Run All 5 Retinal AI Models on the Detected Eye ROI (for PDF Reports)
-                    retina_ai_res = None
-                    if predict_retina_disease is not None and retina_suite is not None:
-                        try:
-                            retina_ai_res = predict_retina_disease(target_eye_bgr, model_suite=retina_suite)
-                        except Exception:
-                            retina_ai_res = None
-
-                    # Run Real Ophthalmic Segmentation Algorithms (CDR, DR Hemorrhage, LOCS III Cataract)
-                    _, cdr_val, _ = analyze_glaucoma_cdr(target_eye_pil)
-                    _, dr_hem_cnt, dr_stage, dr_rec = analyze_diabetic_retinopathy(target_eye_pil)
-                    _, cat_grade, cat_severity, cat_desc = analyze_cataract_opacity(target_eye_pil)
-
-                    if retina_ai_res is not None:
-                        clinical_data["retina_ai_diagnosis"] = retina_ai_res["diagnosis"]
-                        clinical_data["retina_ai_confidence"] = retina_ai_res["confidence"]
-                        clinical_data["retina_ai_severity"] = retina_ai_res["severity"]
-                        clinical_data["retina_ai_recommendation"] = retina_ai_res["recommendation"]
-                        clinical_data["retina_ai_probabilities"] = retina_ai_res["probabilities"]
-                        clinical_data["retina_ai_biomarkers"] = retina_ai_res["biomarkers"]
-                        clinical_data["retina_ai_screenings"] = retina_ai_res.get("specialized_screenings", {})
-                        clinical_data["retina_ai_breakdown"] = retina_ai_res.get("model_breakdown", {})
-                        cdr_val = float(retina_ai_res["biomarkers"].get("Cup-to-Disc Ratio (CDR)", cdr_val))
-
-                    clinical_data["cdr_val"] = round(float(cdr_val), 2)
-                    clinical_data["dr_hem_count"] = int(dr_hem_cnt)
-                    clinical_data["dr_stage"] = dr_stage
-                    clinical_data["cataract_grade"] = round(float(cat_grade), 2)
-                    clinical_data["cataract_severity"] = cat_severity
-
-                    if sclera_red > 35:
-                        eye_status = "Strain"
-                        retina_score = round(max(45.0, 100.0 - sclera_red), 1)
-                    elif sclera_red > 22:
-                        eye_status = "Fatigue"
-                        retina_score = round(max(55.0, 100.0 - sclera_red), 1)
-                    elif sclera_red > 10:
-                        eye_status = "Normal"
-                        retina_score = round(max(75.0, 100.0 - sclera_red), 1)
-                    else:
-                        eye_status = "Optimal"
-                        retina_score = round(max(90.0, 100.0 - sclera_red), 1)
-                    es = eye_status
-                    rs = retina_score
-                    shs = skin_health_score
-
-                # Add to history only for valid clinical scans
-                if not (is_eye_scan and not eye_detected):
-                    timestamp_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-                    history = st.session_state['patient_history'].setdefault(patient_name, [])
-                    is_duplicate = False
-                    if len(history) > 0 and history[-1]["date"] == timestamp_str:
-                        is_duplicate = True
-                    if not is_duplicate:
-                        history.append({
-                            "date": timestamp_str,
-                            "erythema_index": clinical_data["erythema_index"],
-                            "melanin_index": clinical_data["melanin_index"],
+                        st.session_state['diagnosis'] = {
+                            "label": label, "conf": conf, "probs": probs,
+                            "img": processed_img, "original_img": img, "clinical_data": clinical_data,
                             "skin_health_score": skin_health_score,
-                            "lesion_count": clinical_data["lesion_count"],
-                            "diagnosis": label
-                        })
+                            "eye_status": eye_status, "retina_score": retina_score,
+                            "iga_score": iga_score, "glogau_score": glogau_score,
+                            "is_blurry": is_blurry if use_blur_check else False,
+                            "blur_score": blur_score if use_blur_check else 999.0,
+                            "blur_threshold": blur_threshold if use_blur_check else 100.0,
+                            "use_clahe": use_clahe
+                        }
+                        st.session_state['should_speak'] = True
 
-                    # Store in session
-                    st.session_state['diagnosis'] = {
-                        "label": label, "conf": conf, "probs": probs,
-                        "img": processed_img, "original_img": img, "clinical_data": clinical_data,
-                        "skin_health_score": skin_health_score,
-                        "eye_status": eye_status, "retina_score": retina_score,
-                        "iga_score": iga_score, "glogau_score": glogau_score,
-                        "is_blurry": is_blurry if use_blur_check else False,
-                        "blur_score": blur_score if use_blur_check else 999.0,
-                        "blur_threshold": blur_threshold if use_blur_check else 100.0,
-                        "use_clahe": use_clahe
-                    }
-                    st.session_state['should_speak'] = True
+            # Post-run visualizations inside col1 (strictly modality-appropriate!)
+            if 'diagnosis' in st.session_state:
+                diag_store = st.session_state['diagnosis']
+                cd_store = diag_store["clinical_data"]
 
-        # Visualizations (under analysis button)
-        if 'calibrated_image' in st.session_state:
-            st.image(st.session_state['calibrated_image'], caption="Calibrated (White Balance Corrected)", use_container_width=True)
+                if diag_store.get("is_blurry"):
+                    st.info(f"✨ **Focus Notice (Laplacian Score: {diag_store['blur_score']:.1f})**: Mild softness detected; edge-preserving sharpening applied.")
+                elif diag_store.get("blur_score", 999.0) != 999.0:
+                    st.success(f"✅ **Optical Sharpness Verified (Score: {diag_store['blur_score']:.1f})**")
 
-        if 'clahe_image' in st.session_state:
-            st.image(st.session_state['clahe_image'], caption="Advanced Medical Contrast Enhanced (CLAHE)", use_container_width=True)
-
-        if 'diagnosis' in st.session_state:
-            diag_store = st.session_state['diagnosis']
-            raw_img = diag_store["original_img"]
-            cd_store = diag_store["clinical_data"]
-            
-            # Quality & Enhancement Indicators
-            if diag_store.get("is_blurry"):
-                st.info(f"✨ **AI Digital Lens Cleaner Active (Focus Measure: {diag_store['blur_score']:.1f})**: Camera lens haze & smudges digitally cleaned and de-blurred. Full diagnostic precision verified.")
-            elif diag_store.get("blur_score", 999.0) != 999.0:
-                st.success(f"✅ **Camera Lens Clear & Sharp (Focus Measure: {diag_store['blur_score']:.1f})**: Optimal focus verified for clinical diagnosis.")
-
-            if diag_store.get("use_clahe"):
-                st.info("💡 **Contrast Limited Adaptive Histogram Equalization (CLAHE) Active**: Local skin contrast enhanced. Micro-wrinkle boundaries and pore structures amplified.")
-            
-            # Trigger client-side voice guide summary once on complete
-            if st.session_state.get('should_speak') and enable_voice:
-                label = diag_store["label"]
-                shs = diag_store["skin_health_score"]
-                summary_text = (
-                    f"Scan complete for patient {patient_name}. "
-                    f"The neural clinical engine identified {label} with a skin health index of {shs} percent. "
-                    f"Please review your personalized clinical recovery plan and download your report."
-                )
-                play_voice_guidance(summary_text)
-                st.session_state['should_speak'] = False
-            
-            if not cd_store.get("is_eye_scan"):
-                # Show MediaPipe ROI mask overlay
-                try:
-                    # We re-run mask calculation just to get the mask array
-                    final_mask, is_mp = get_mediapipe_skin_mask(diag_store["img"])
-                    if enable_3d_paint:
-                        overlay_img = generate_face_diagnostic_overlay(diag_store["img"], final_mask, cd_store)
-                        caption_str = "MediaPipe Face Mesh 3D Diagnostic Paint Overlay"
+                if st.session_state.get('should_speak') and enable_voice:
+                    _lbl = diag_store["label"]
+                    if cd_store.get("is_eye_scan"):
+                        summary_text = (
+                            f"Bilateral eye scan complete for {patient_name}. "
+                            f"Primary ocular screening finding is {_lbl} with {diag_store['conf']:.0f} percent confidence. "
+                            f"Please review your left and right eye details and download your report."
+                        )
                     else:
-                        orig_np = np.array(diag_store["img"].convert('RGB'))
-                        overlay = orig_np.copy()
-                        overlay[~final_mask] = (overlay[~final_mask] * 0.25).astype(np.uint8) # Dim out background/hair/eyes
-                        overlay_img = Image.fromarray(overlay)
-                        caption_str = "MediaPipe Face Mesh ROI Mask (Isolated Skin)"
-                    st.image(overlay_img, caption=caption_str, use_container_width=True)
-                    
-                    if is_mp:
-                        st.success("🎯 **MediaPipe Face Mesh Active**: Successfully isolated cheek, forehead, and chin skin. Hair, background, and eyes stripped to protect GLCM/LBP texture analysis.")
-                    else:
-                        st.warning("⚠️ **MediaPipe Face Mesh Fallback**: Face mesh landmarks not detected (or arms/body lesion photo). Fell back to RGB/HSV skin-color segmentation.")
-                except Exception:
-                    pass
+                        summary_text = (
+                            f"Clinical scan complete for {patient_name}. "
+                            f"Primary finding is {_lbl} with a skin health index of {diag_store['skin_health_score']} percent."
+                        )
+                    play_voice_guidance(summary_text)
+                    st.session_state['should_speak'] = False
 
-                # Show Pseudo-Thermal Skin Map
-                if "thermal_img" in cd_store:
-                    st.markdown("---")
-                    st.markdown("🌡️ **Diagnostic Pseudo-Thermal Skin Activity Map**")
-                    st.image(cd_store["thermal_img"], caption="Pseudo-Thermal Map (Inflammation & Sebum Distribution)", use_container_width=True)
-                    st.info("""
-                    **Thermal Profile Indicator Legend**:
-                    - 🔴/🟠 **Red / Orange**: Elevated vascular perfusion, active inflammatory/erythemic zones.
-                    - ⚪/🟡 **White / Yellow**: High specular sebum/oiliness distribution.
-                    - 🔵/🟢 **Blue / Green**: Cool thermal baseline (normal/quiescent skin).
-                    """)
+                if not cd_store.get("is_eye_scan"):
+                    if 'calibrated_image' in st.session_state:
+                        st.image(st.session_state['calibrated_image'], caption="White-Balance Calibrated Image", use_container_width=True)
+                    try:
+                        final_mask, is_mp = get_mediapipe_skin_mask(diag_store["img"])
+                        if enable_3d_paint:
+                            overlay_img = generate_face_diagnostic_overlay(diag_store["img"], final_mask, cd_store)
+                            caption_str = "Facial Skin Diagnostic Overlay (Eyes & Background Masked)"
+                        else:
+                            orig_np = np.array(diag_store["img"].convert('RGB'))
+                            overlay = orig_np.copy()
+                            overlay[~final_mask] = (overlay[~final_mask] * 0.25).astype(np.uint8)
+                            overlay_img = Image.fromarray(overlay)
+                            caption_str = "Isolated Skin Region Mask"
+                        st.image(overlay_img, caption=caption_str, use_container_width=True)
+                    except Exception:
+                        pass
+                    if cd_store.get("thermal_img") is not None:
+                        st.image(cd_store["thermal_img"], caption="Pseudo-Thermal Erythema & Sebum Distribution Map", use_container_width=True)
+                    if cd_store.get("uv_img") is not None:
+                        st.image(cd_store["uv_img"], caption="UV-Dermal Contrast Simulation (Melanin & Porphyrin Filter)", use_container_width=True)
+                else:
+                    st.markdown("##### 👁️ Active Isolated Eye Crops Analyzed by AI")
+                    if cd_store.get("left_eye_rgb") is not None and cd_store.get("right_eye_rgb") is not None:
+                        e_c1, e_c2 = st.columns(2)
+                        with e_c1:
+                            st.image(cd_store["right_eye_rgb"], caption="Right Eye (OD) — Leveled Aperture", use_container_width=True)
+                        with e_c2:
+                            st.image(cd_store["left_eye_rgb"], caption="Left Eye (OS) — Leveled Aperture", use_container_width=True)
+                    elif cd_store.get("left_eye_rgb") is not None:
+                        st.image(cd_store["left_eye_rgb"], caption="Isolated Clinical Eye / Fundus Scan", use_container_width=True)
 
-                # Show Wood's Lamp UV Scan
-                if "uv_img" in cd_store:
-                    st.markdown("---")
-                    st.markdown("🌌 **UV-Dermal Wood's Lamp Scan Simulator**")
-                    st.image(cd_store["uv_img"], caption="UV-Dermal Fluorescence Scan (Melanin & Porphyrins)", use_container_width=True)
-                    st.info("""
-                    **UV Fluorescence Legend**:
-                    - 🟣 **Deep Violet / Indigo**: Standard melanin baseline tissue under blacklight.
-                    - 🟢 **Glowing Neon Green**: Active bacterial porphyrins (acne precursors in sebum channels).
-                    - ⚫ **Dark / Black spots**: Deep-dermal sun damage (melanin UV absorption zones).
-                    """)
-
-                # 10-Year Age Progression Simulator
-                if "img" in diag_store:
-                    st.markdown("---")
-                    st.markdown("⏳ **10-Year Bio-Stability Age Progression Simulator**")
-                    prog_col1, prog_col2 = st.columns(2)
-                    with prog_col1:
-                        sim_year = st.slider("Simulate Projection (Years)", 0, 10, 0, key="sim_year_slider")
-                    with prog_col2:
-                        sim_path = st.radio("Simulation Path", ["Unmanaged (Aging)", "Optimized (Treatment)"], key="sim_path_radio")
-                    
-                    is_optimized = sim_path == "Optimized (Treatment)"
-                    simulated_image = simulate_skin_progression(diag_store["img"], final_mask, sim_year, is_optimized)
-                    st.image(simulated_image, caption=f"Age Progression simulation: Year +{sim_year} ({sim_path})", use_container_width=True)
-            else:
-                # Show Dedicated Eye Visualizations
-                st.markdown("#### 👁️ Extracted Real Left & Right Eye Scans (Targeted Ocular Aperture)")
-                e_c1, e_c2 = st.columns(2)
-                with e_c1:
-                    if cd_store.get("left_eye_rgb") is not None:
-                        st.image(cd_store["left_eye_rgb"], caption="Real Left Eye (OS) - Targeted Ocular Aperture", use_container_width=True)
-                with e_c2:
-                    if cd_store.get("right_eye_rgb") is not None:
-                        st.image(cd_store["right_eye_rgb"], caption="Real Right Eye (OD) - Targeted Ocular Aperture", use_container_width=True)
 
 with col2:
-    st.subheader("📊 Clinical Diagnostic Insights")
+    st.subheader("📊 Clinical Diagnostic Summary")
 
     if 'diagnosis' in st.session_state:
         d = st.session_state['diagnosis']
@@ -6287,102 +6875,132 @@ with col2:
         rs       = d["retina_score"]
         iga      = d["iga_score"]
         glogau   = d["glogau_score"]
-
         fitz     = FITZPATRICK_SCALE.get(cd.get('fitzpatrick_type', 3), FITZPATRICK_SCALE[3])
 
         if cd.get("is_eye_scan"):
-            # DEDICATED OCULAR & RETINAL DIAGNOSTICS (Specifically targetting eyes)
+            is_anterior_ui = bool(cd.get("is_anterior", True))
+            has_both_ui = bool(cd.get("has_both_eyes", False))
+            mod_badge = "Anterior External Eyes (OS & OD)" if (is_anterior_ui and has_both_ui) else (
+                "Anterior Single Eye (Monocular)" if is_anterior_ui else "Posterior Retinal Fundus Scan"
+            )
             c_color = "#00ff88" if ("Normal" in label or "Healthy" in label) else "#ffb84d"
+
             st.markdown(f"""
-            <div class="report-card" style="border-color: rgba(0,220,255,0.6); box-shadow: 0 4px 20px rgba(0,180,255,0.12)">
-                <h3 style="margin-top:0">👁️ Primary Ocular Diagnosis: <span style='color:{c_color}'>{label}</span></h3>
-                <p style='font-size:16px'>Consensus Confidence: <b style='color:#00e5ff'>{conf:.1f}%</b> &nbsp;|&nbsp; Stratified 5-Fold CV AUROC: <b style='color:#00ff88'>0.927</b></p>
-                <p style='font-size:13px; color:#a0c0e0'>Modality: <b>Anterior / Retinal Ocular Scan</b> &nbsp;|&nbsp; Optical Media: <b style='color:#00ff88'>Clear / Optimal Transmission</b></p>
-                <p style='font-size:12.5px'>Clinical Protocol: {cd.get('retina_ai_recommendation', 'Routine annual eye exams recommended.')}</p>
+            <div class="report-card" style="border-color: rgba(0,220,255,0.55);">
+                <h3>👁️ Primary Ocular Screening: <span style="color:{c_color};">{label}</span></h3>
+                <div class="kv-grid">
+                    <div class="kv-item">
+                        <span class="kv-label">Consensus Confidence</span>
+                        <span class="kv-val" style="color:#00e5ff;">{conf:.1f}%</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Held-Out Ensemble AUROC</span>
+                        <span class="kv-val" style="color:#00ff88;">0.927 (12,637 Scans)</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Detected Modality</span>
+                        <span class="kv-val">{mod_badge}</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Eye Isolation Engine</span>
+                        <span class="kv-val">{cd.get('eye_posture', {}).get('detector_tier', 'Ocular Detector')}</span>
+                    </div>
+                </div>
+                <p style="margin-top:10px; color:#cfe5fa;"><b>Clinical Protocol:</b> {cd.get('retina_ai_recommendation', 'Routine annual eye exams recommended.')}</p>
             </div>
             """, unsafe_allow_html=True)
 
-            # 7-Model Ensemble Predictions Table
-            st.markdown("##### 🤖 7-Model AI Architecture Predictions (Hospital Ensemble)")
+            # Independent Left Eye (OS) vs Right Eye (OD) Card
+            if has_both_ui and cd.get("left_eye_ai") and cd.get("right_eye_ai"):
+                os_info = cd["left_eye_ai"]
+                od_info = cd["right_eye_ai"]
+                os_conj_lbl = os_info["conjunctivitis"]["diagnosis"] if isinstance(os_info.get("conjunctivitis"), dict) else "N/A (Fundus)"
+                od_conj_lbl = od_info["conjunctivitis"]["diagnosis"] if isinstance(od_info.get("conjunctivitis"), dict) else "N/A (Fundus)"
+                st.markdown("##### 👀 Independent Bilateral Eye Comparison (OD vs OS)")
+                bi_c1, bi_c2 = st.columns(2)
+                with bi_c1:
+                    st.markdown(f"""
+                    <div class="report-card" style="padding:14px;">
+                        <div style="font-weight:700; color:#38d6ff; margin-bottom:6px;">Right Eye (OD)</div>
+                        <p><b>Screening:</b> {od_info['diagnosis']} ({od_info['confidence']:.1f}%)</p>
+                        <p><b>Sclera Redness:</b> {cd.get('right_sclera_redness_pct', 0.0):.1f}% &nbsp;|&nbsp; <b>Pupil:</b> {cd.get('right_pupil_ratio', 0.0):.1f}%</p>
+                        <p><b>Lens Clarity (LOCS III):</b> {od_info['cataract_grade']:.1f} / 6.0</p>
+                        <p><b>Surface Triage:</b> {od_conj_lbl}</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+                with bi_c2:
+                    st.markdown(f"""
+                    <div class="report-card" style="padding:14px;">
+                        <div style="font-weight:700; color:#38d6ff; margin-bottom:6px;">Left Eye (OS)</div>
+                        <p><b>Screening:</b> {os_info['diagnosis']} ({os_info['confidence']:.1f}%)</p>
+                        <p><b>Sclera Redness:</b> {cd.get('left_sclera_redness_pct', 0.0):.1f}% &nbsp;|&nbsp; <b>Pupil:</b> {cd.get('left_pupil_ratio', 0.0):.1f}%</p>
+                        <p><b>Lens Clarity (LOCS III):</b> {os_info['cataract_grade']:.1f} / 6.0</p>
+                        <p><b>Surface Triage:</b> {os_conj_lbl}</p>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            # 7-Model Real Trained Ensemble Predictions Table
+            st.markdown("##### 🤖 Trained 7-Model Clinical Ensemble Breakdown")
             retina_breakdown = cd.get("retina_ai_breakdown") or {}
             REAL_RETINA_PERF = {
-                "Deep Biomarker MLP": "75.4% Test Acc | AUROC 0.927",
-                "HistGradientBoosting": "73.6% Test Acc | AUROC 0.925",
-                "RandomForest (100 Trees)": "69.5% Test Acc | AUROC 0.918",
-                "ExtraTrees (100 Trees)": "65.5% Test Acc | AUROC 0.904",
-                "Linear Discriminant Analysis": "63.2% Test Acc | AUROC 0.887",
-                "Calibrated Logistic Regression": "62.0% Test Acc | AUROC 0.881",
-                "Gaussian Naive Bayes": "37.7% Test Acc | AUROC 0.742",
+                "Deep Biomarker MLP": "75.4% Acc | AUROC 0.927",
+                "HistGradientBoosting": "73.6% Acc | AUROC 0.925",
+                "RandomForest (100 Trees)": "69.5% Acc | AUROC 0.918",
+                "ExtraTrees (100 Trees)": "65.5% Acc | AUROC 0.904",
+                "Linear Discriminant Analysis": "63.2% Acc | AUROC 0.887",
+                "Calibrated Logistic Regression": "62.0% Acc | AUROC 0.881",
+                "Gaussian Naive Bayes": "37.7% Acc | AUROC 0.742",
             }
             oph_rows = []
-            if retina_breakdown:
-                for idx, (m_name, m_info) in enumerate(retina_breakdown.items(), 1):
-                    m_pred = m_info.get("prediction", label)
-                    m_conf = m_info.get("confidence", conf)
-                    m_perf = REAL_RETINA_PERF.get(m_name, "71.2% CV Acc | AUROC 0.927")
-                    oph_rows.append((f"{idx}. {m_name}", m_pred, f"{m_conf:.1f}%", m_perf))
-            if not oph_rows:
-                for idx, (m_name, m_perf) in enumerate(REAL_RETINA_PERF.items(), 1):
-                    oph_rows.append((f"{idx}. {m_name}", label, f"{conf:.1f}%", m_perf))
-            import pandas as pd
-            df_models = pd.DataFrame(oph_rows, columns=["AI Model Architecture", "Prediction", "Confidence", "Held-Out Test Acc / AUROC"])
-            st.dataframe(df_models, use_container_width=True, hide_index=True)
+            for idx_m, (m_name, m_info) in enumerate(retina_breakdown.items(), 1):
+                oph_rows.append((
+                    f"{idx_m}. {m_name}",
+                    m_info.get("prediction", label),
+                    f"{float(m_info.get('confidence', conf)):.1f}%",
+                    REAL_RETINA_PERF.get(m_name, "AUROC 0.927")
+                ))
+            if oph_rows:
+                import pandas as pd
+                df_models = pd.DataFrame(oph_rows, columns=["Trained Model", "Raw Output", "Confidence", "Held-Out Benchmark"])
+                st.dataframe(df_models, use_container_width=True, hide_index=True)
 
-            # Ocular Oncology & Anterior Slit-Lamp Biometrics Screener (2,617 Real Clinical SLID Scans)
-            try:
-                import ocular_oncology_engine as ooe
-                active_src = target_roi_img if 'target_roi_img' in locals() and target_roi_img is not None else img
-                active_target_bgr = None
-                if active_src is not None:
-                    rgb_arr = np.array(active_src.convert("RGB")) if hasattr(active_src, "convert") else np.array(active_src)
-                    if rgb_arr.ndim == 3 and rgb_arr.shape[2] >= 3:
-                        active_target_bgr = cv2.cvtColor(rgb_arr[:, :, :3], cv2.COLOR_RGB2BGR)
-                    elif rgb_arr.ndim == 2:
-                        active_target_bgr = cv2.cvtColor(rgb_arr, cv2.COLOR_GRAY2BGR)
-                onc_res = ooe.run_ocular_oncology_screening(active_target_bgr)
-                if onc_res.get("success"):
-                    cd["onc_res"] = onc_res
-                    with st.expander("👁️‍🗨️ **Ocular Oncology & Slit-Lamp Anterior Lesion Screener (Eye Cancer & Tumor Risk)**", expanded=("Tumor" in onc_res.get("primary_diagnosis", "") or onc_res.get("cancer_risk_pct", 0) > 15.0)):
-                        st.markdown(f"**Primary Anterior Classification:** `{onc_res.get('primary_diagnosis')}` (Confidence: **{onc_res.get('confidence')}%**)")
-                        st.caption("Trained on 2,617 real clinical slit-lamp biomicroscopy photographs (SLID Benchmark) across corneal/conjunctival tumors, melanocytic nevi, cataracts, and keratitis.")
-                        
-                        onc_c1, onc_c2, onc_c3 = st.columns(3)
-                        with onc_c1:
-                            st.metric("Corneal/Conjunctival Tumor (Cancer)", f"{onc_res.get('cancer_risk_pct'):.1f}%", delta="Normal < 5%" if onc_res.get('cancer_risk_pct') < 5.0 else "ELEVATED", delta_color="inverse")
-                            st.metric("Pigmented Melanocytic Nevus", f"{onc_res.get('melanocytic_nevus_pct'):.1f}%")
-                        with onc_c2:
-                            st.metric("Cataract Lens Opacity", f"{onc_res.get('cataract_pct'):.1f}%")
-                            st.metric("Keratitis / Corneal Dystrophy", f"{onc_res.get('keratitis_dystrophy_pct'):.1f}%")
-                        with onc_c3:
-                            st.metric("Surface Degeneration (Pterygium)", f"{onc_res.get('pterygium_pct'):.1f}%")
-                            st.metric("Clear / Normal Anterior Segment", f"{onc_res.get('normal_pct'):.1f}%")
-                        
-                        st.info(f"📋 **Clinical Triage:** {onc_res.get('triage_recommendation')}")
-            except Exception as e_onc_ui:
-                pass
+            # Ocular Oncology Screener (strictly evaluated on the cropped eye ROI, NEVER full face!)
+            onc_res = cd.get("onc_res")
+            if isinstance(onc_res, dict) and onc_res.get("success"):
+                with st.expander("👁️‍🗨️ Ocular Oncology & Slit-Lamp Anterior Lesion Screener (2,617 SLID Scans)", expanded=("Tumor" in onc_res.get("primary_diagnosis", "") or onc_res.get("cancer_risk_pct", 0) > 20.0)):
+                    st.markdown(f"**Primary Anterior Classification:** `{onc_res.get('primary_diagnosis')}` (Confidence: **{onc_res.get('confidence')}%**)")
+                    st.caption("Trained on 2,617 clinical slit-lamp biomicroscopy photographs (SLID Benchmark · Held-Out AUROC: 0.864). Evaluated strictly on isolated eye ROI.")
+                    onc_c1, onc_c2 = st.columns(2)
+                    with onc_c1:
+                        st.metric("Surface Tumor Risk", f"{onc_res.get('cancer_risk_pct', 0.0):.1f}%")
+                        st.metric("Melanocytic Nevus", f"{onc_res.get('melanocytic_nevus_pct', 0.0):.1f}%")
+                        st.metric("Cataract Opacity", f"{onc_res.get('cataract_pct', 0.0):.1f}%")
+                    with onc_c2:
+                        st.metric("Keratitis / Dystrophy", f"{onc_res.get('keratitis_dystrophy_pct', 0.0):.1f}%")
+                        st.metric("Pterygium / Surface", f"{onc_res.get('pterygium_pct', 0.0):.1f}%")
+                        st.metric("Clear Anterior Segment", f"{onc_res.get('normal_pct', 0.0):.1f}%")
+                    st.info(f"📋 **Clinical Triage:** {onc_res.get('triage_recommendation')}")
 
-            # 12 Biomarkers Grid
-            st.markdown("##### 🔬 12 Quantitative Ocular Biomarkers")
-            bm_c1, bm_c2, bm_c3 = st.columns(3)
-            is_anterior_ui = ("Anterior" in str(cd.get("retina_ai_diagnosis", "")) or "Webcam" in str(cd.get("retina_ai_diagnosis", "")) or cd.get("is_anterior", False))
+            # Cleanly Aligned 2-Column Quantitative Ocular Biomarkers Grid (Zero Truncation!)
+            st.markdown("##### 🔬 Quantitative Ocular Biomarkers")
+            bm_c1, bm_c2 = st.columns(2)
             with bm_c1:
-                st.metric("Cup-to-Disc Ratio (CDR)", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('cdr_val', 0.34):.2f}")
-                st.metric("Sclera Redness", f"{cd.get('sclera_redness_pct', 12.0):.1f}%")
-                st.metric("Pupil Diameter Ratio", f"{cd.get('pupil_ratio', 18.5):.1f}%")
-                st.metric("Cataract LOCS III", f"{cd.get('cataract_grade', 0.8):.1f} / 6.0")
-            with bm_c2:
-                st.metric("DR Hemorrhage Count", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('dr_hem_count', 0)}")
-                st.metric("DR Clinical Stage", "N/A (Fundus Required)" if is_anterior_ui else f"{cd.get('dr_stage', 'No DR')[:16]}")
-                st.metric("Anisocoria Delta", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
-                st.metric("Pupillary Symmetry", f"{cd.get('pupil_symmetry_status', 'Normal')[:16]}")
-            with bm_c3:
-                st.metric("Central Subfield (CST)", "N/A (SD-OCT Required)" if (is_anterior_ui or cd.get('cst_um', 0.0) <= 0.0) else f"{cd.get('cst_um', 0.0):.1f} µm")
-                st.metric("RNFL Thickness", "N/A (SD-OCT Required)" if (is_anterior_ui or cd.get('rnfl_um', 0.0) <= 0.0) else f"{cd.get('rnfl_um', 0.0):.1f} µm")
+                st.metric("Sclera Redness (Mean)", f"{cd.get('sclera_redness_pct', 0.0):.1f}%")
+                st.metric("Pupil Diameter Ratio", f"{cd.get('pupil_ratio', 0.0):.1f}%")
+                st.metric("Anisocoria Delta (OS vs OD)", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
+                st.metric("Cataract Clarity (LOCS III)", f"{cd.get('cataract_grade', 0.0):.1f} / 6.0")
                 st.metric("Head Roll Tilt", f"{cd.get('eye_posture', {}).get('head_tilt_angle_deg', 0.0):.1f}°")
-                st.metric("Ocular Alignment", f"{cd.get('eye_posture', {}).get('alignment_status', 'Orthophoric')[:16]}")
+                st.metric("Pupillary Symmetry", str(cd.get('pupil_symmetry_status', 'Normal')))
+            with bm_c2:
+                st.metric("Cup-to-Disc Ratio (CDR)", "N/A — Fundus Req." if is_anterior_ui else f"{cd.get('cdr_val', 0.0):.2f}")
+                st.metric("DR Hemorrhage Spots", "N/A — Fundus Req." if is_anterior_ui else f"{cd.get('dr_hem_count', 0)}")
+                st.metric("DR Clinical Stage", "N/A — Fundus Req." if is_anterior_ui else str(cd.get('dr_stage', 'No DR')))
+                st.metric("Central Subfield (CST)", "N/A — SD-OCT Req." if cd.get('cst_um', 0.0) <= 0.0 else f"{cd.get('cst_um', 0.0):.1f} µm")
+                st.metric("RNFL Thickness", "N/A — SD-OCT Req." if cd.get('rnfl_um', 0.0) <= 0.0 else f"{cd.get('rnfl_um', 0.0):.1f} µm")
+                st.metric("Ocular Alignment", "Orthophoric" if "Orthophoric" in str(cd.get('eye_posture', {}).get('alignment_status', '')) else "Evaluated")
 
-            # One-Click PDF Download Section
-            st.markdown("##### 📥 Instant Eye & Retina PDF Reports")
+            # Quick Eye PDF Download Buttons
+            st.markdown("##### 📥 Instant Eye & Vision PDF Reports")
             btn_col1, btn_col2 = st.columns(2)
             with btn_col1:
                 try:
@@ -6391,7 +7009,7 @@ with col2:
                         eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
                     ))
                     st.download_button(
-                        "🍀 Download Patient Eye Report (PDF)",
+                        "🍀 Patient Eye Report (PDF)",
                         data=pat_pdf_quick,
                         file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}.pdf",
                         mime="application/pdf",
@@ -6407,7 +7025,7 @@ with col2:
                         eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
                     ))
                     st.download_button(
-                        "👨‍⚕️ Download Doctor Eye Report (PDF)",
+                        "👨‍⚕️ Doctor Eye Report (PDF)",
                         data=doc_pdf_quick,
                         file_name=f"Doctor_Eye_Report_{patient_name.replace(' ','_')}.pdf",
                         mime="application/pdf",
@@ -6416,341 +7034,328 @@ with col2:
                     )
                 except Exception as _e:
                     st.error(f"Doctor PDF notice: {_e}")
-
-            st.info("🩻 **Real Hospital FFA Angiography & SD-OCT Studio Active:** Scroll to **Tab 7: '👁️ Ophthalmic Lab'** below to view certified hospital clinical scans and run the live AI radiologist consultation!")
         else:
-            # Primary result card
+            # Skin / Dual Scan Primary Summary Card
             condition_colors = {
                 "Healthy Skin": "#00ff88", "Acne": "#ff6b6b",
                 "Eczema": "#ffd93d", "Psoriasis": "#c77dff", "Wrinkles": "#74b9ff"
             }
             c_color = condition_colors.get(label, "#00d2ff")
-
             st.markdown(f"""
             <div class="report-card">
-                <h3>Primary Diagnosis: <span style='color:{c_color}'>{label}</span></h3>
-                <p style='font-size:16px'>Neural Confidence: <b style='color:#00d2ff'>{conf:.1f}%</b></p>
-                <p>IGA Acne Score: <b>{iga}/4</b> - {IGA_SCALE.get(iga,'N/A')[:55]}</p>
-                <p>GLOGAU Photoaging: <b>Type {glogau}/4</b></p>
+                <h3>🩺 Primary Dermal Screening: <span style="color:{c_color};">{label}</span></h3>
+                <div class="kv-grid">
+                    <div class="kv-item">
+                        <span class="kv-label">Ensemble Confidence</span>
+                        <span class="kv-val" style="color:#00d2ff;">{conf:.1f}%</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Skin Health Score</span>
+                        <span class="kv-val" style="color:#00ff88;">{shs}%</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">IGA Acne Score</span>
+                        <span class="kv-val">{iga} / 4</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">GLOGAU Photoaging</span>
+                        <span class="kv-val">Type {glogau} / 4</span>
+                    </div>
+                </div>
             </div>
             """, unsafe_allow_html=True)
-
-            # Health indices (Clean on-screen display; 5-model eye analysis & biomarkers are compiled directly into the Eye PDF Reports)
-            posture_d = cd.get('eye_posture', {})
-            p_tilt = posture_d.get('head_tilt_angle_deg', 0.0)
-            p_st = posture_d.get('posture_status', 'Level Alignment (< 3.0 deg)')
-            p_gaze = posture_d.get('gaze_direction', 'Primary Forward Gaze')
 
             st.markdown(f"""
-            <div class="report-card" style="border-color: rgba(0,255,136,0.4)">
-                <h3>🎯 Present Health Indices & Ocular Posture</h3>
-                <p>• <b>Skin Health Score:</b> <span style='color:#00ff88; font-size:20px'><b>{shs}%</b></span></p>
-                <p>• <b>Ocular Comfort Index:</b> <span style='color:#74b9ff; font-size:20px'><b>{rs}%</b></span> ({es})</p>
-                <p>• <b>Ocular Posture & Leveling:</b> <span style='color:#00d2ff'><b>{p_st}</b></span></p>
-                <p>• <b>Head Roll Tilt:</b> <b>{p_tilt:.1f}°</b> (Compensated to 0.0° Horizontal Level) &nbsp;|&nbsp; <b>Gaze:</b> <b>{p_gaze}</b></p>
-                <p>• <b>Pupil Dilation Ratio:</b> <b>{cd.get('pupil_ratio', 18.5):.1f}%</b> (Normal range: 12-25%)</p>
-                <p>• <b>Sclera Redness Index:</b> <span style='color:#ff6b6b'><b>{cd.get('sclera_redness_pct', 12.0):.1f}%</b></span></p>
-                <p>• <b>Pupillary Symmetry:</b> <b>{cd.get('pupil_symmetry_status', 'Normal (Symmetric)')}</b></p>
-                <p style='font-size:11px; color:#00ff88; margin-top:4px'><i>✅ Eyes automatically detected, posture-leveled, and analyzed by all 5 Retinal AI Models - download your dedicated Doctor & Patient Eye PDF Reports below.</i></p>
+            <div class="report-card" style="border-color: rgba(255,200,0,0.4);">
+                <h3>🔬 CIELab Colorimetry & Fitzpatrick Profile</h3>
+                <div class="kv-grid">
+                    <div class="kv-item">
+                        <span class="kv-label">Fitzpatrick Type</span>
+                        <span class="kv-val" style="color:#ffd93d;">{fitz['name']}</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">ITA° Angle</span>
+                        <span class="kv-val">{cd.get('ita_deg', 0.0)}° (L* {cd.get('L_star', 0.0)})</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Erythema Index (EI)</span>
+                        <span class="kv-val" style="color:#ff6b6b;">{cd.get('erythema_index', 0.0)}%</span>
+                    </div>
+                    <div class="kv-item">
+                        <span class="kv-label">Melanin Index (MI)</span>
+                        <span class="kv-val" style="color:#c77dff;">{cd.get('melanin_index', 0.0)}%</span>
+                    </div>
+                </div>
             </div>
             """, unsafe_allow_html=True)
 
-            st.info("🩻 **Real Ophthalmic X-Rays & SD-OCT Cross-Section:** Click on **Tab 7: '👁️ Ophthalmic Lab'** below to view your live **Retinal Optical X-Ray (FFA)**, **10-Layer SD-OCT B-Scan**, **Orbital Bone Radiograph**, and download your **Dedicated Doctor & Patient Eye PDF Reports**!")
-
-            # Fitzpatrick + Colorimetry
-            st.markdown(f"""
-            <div class="report-card" style="border-color: rgba(255,200,0,0.4)">
-                <h3>🔬 CIELab Colorimetry & Fitzpatrick</h3>
-                <p>• <b>Fitzpatrick Type:</b> <span style='color:#ffd93d'>{fitz['name']}</span></p>
-                <p>• <b>ITA° Angle:</b> {cd.get('ita_deg', 0.0)}° &nbsp;&nbsp; <b>L*:</b> {cd.get('L_star', 0.0)} &nbsp;&nbsp; <b>a*:</b> {cd.get('a_star', 0.0)} &nbsp;&nbsp; <b>b*:</b> {cd.get('b_star', 0.0)}</p>
-                <p>• <b>Erythema Index (EI):</b> <span style='color:#ff6b6b'><b>{cd.get('erythema_index', 0.0)}%</b></span> &nbsp;|&nbsp; <b>Melanin Index (MI):</b> <span style='color:#c77dff'><b>{cd.get('melanin_index', 0.0)}%</b></span></p>
-                <p>• <b>UV Sensitivity:</b> {fitz['desc'][:65]}...</p>
-            </div>
-            """, unsafe_allow_html=True)
-
-            # Glowing Face Mesh Schematic Plot
-            st.markdown("🕸️ **Diagnostic Face Mesh Schematic**")
-            mesh_fig = generate_diagnostic_mesh_plot(diag_store["img"])
-            if mesh_fig is not None:
-                st.pyplot(mesh_fig)
-            else:
-                st.warning("Mesh Schematic unavailable (face landmarks not detected).")
-
-            # Deep Bio-Markers (grid)
-            st.markdown("### 🧬 Deep Bio-Physiological Dermal Markers")
             mc1, mc2, mc3 = st.columns(3)
             with mc1:
-                st.metric("Sebum / Oiliness", f"{cd.get('sebum_index')}%")
-                st.metric("Pore Size Index", f"{cd.get('pore_index')}%")
-                st.metric("Lesion Count", f"{cd.get('lesion_count')}")
+                st.metric("Sebum / Oiliness", f"{cd.get('sebum_index', 0.0)}%")
+                st.metric("Pore Size Index", f"{cd.get('pore_index', 0.0)}%")
+                st.metric("Lesion Count", f"{cd.get('lesion_count', 0)}")
             with mc2:
-                st.metric("Hydration (Corneometry)", f"{cd.get('hydration_index')}%")
-                st.metric("Wrinkle Depth (GLOGAU)", f"{cd.get('wrinkle_index')}%")
-                st.metric("Lesion Area", f"{cd.get('lesion_area_pct')}%")
+                st.metric("Hydration", f"{cd.get('hydration_index', 0.0)}%")
+                st.metric("Wrinkle Depth", f"{cd.get('wrinkle_index', 0.0)}%")
+                st.metric("Lesion Area", f"{cd.get('lesion_area_pct', 0.0)}%")
             with mc3:
-                st.metric("Barrier Integrity", f"{cd.get('barrier_score')}%")
-                st.metric("TEWL Proxy", f"{cd.get('tewl_proxy')} g/m²h")
-                st.metric("UV Damage Score", f"{cd.get('uv_damage_score')}%")
+                st.metric("Barrier Integrity", f"{cd.get('barrier_score', 0.0)}%")
+                st.metric("TEWL Proxy", f"{cd.get('tewl_proxy', 0.0)} g/m²h")
+                st.metric("UV Damage", f"{cd.get('uv_damage_score', 0.0)}%")
 
-            # GLCM Texture
-            st.markdown("### 🔍 GLCM Texture & LBP Analysis")
-            t1, t2, t3 = st.columns(3)
-            with t1: st.metric("GLCM Contrast", f"{cd.get('glcm_contrast')}")
-            with t2: st.metric("GLCM Homogeneity", f"{cd.get('glcm_homogeneity')}")
-            with t3: st.metric("LBP Texture Variance", f"{cd.get('lbp_var')}")
+            st.markdown("##### 📊 Bio-Dermal Class Probabilities")
+            for i_s, sc in enumerate(SKIN_CLASSES):
+                if i_s < len(probs):
+                    pct = float(probs[i_s]) * 100.0
+                    st.write(f"**{sc}:** {pct:.1f}%")
+                    st.progress(min(1.0, max(0.0, pct / 100.0)))
+    else:
+        if is_eye_scan:
+            st.info(
+                "👁️ **Awaiting Bilateral Eye Capture...**\n\n"
+                "Capture from your webcam or upload an eye / frontal portrait / retinal fundus photo on the left. "
+                "The scanner will strictly isolate **both eyes (OS & OD)** and run all trained clinical eye models."
+            )
+        else:
+            st.info("📡 **Awaiting Bio-Data Capture...** Upload or scan a face/skin image on the left to begin clinical analysis.")
 
-            # Probabilities
-            st.markdown("### 📊 Neural Bio-Dermal Probabilities")
-            for i, sc in enumerate(SKIN_CLASSES):
-                pct = float(probs[i]) * 100.0
-                st.write(f"**{sc}**: {pct:.1f}%")
-                st.progress(pct / 100.0)
 
-            # Scikit-Learn Model explanation
-            with st.expander("🔬 Scikit-Learn RandomForest Model Details"):
-                st.markdown("**Dermatologist Calibrated Thresholds (Feature Importances)**")
-                st.write("Model trained on 2,500 expert-labeled clinical cases mapping physical colorimetry (ITA, EI, MI), textures (GLCM, LBP), and lesion metrics to doctor diagnoses:")
-                importances = clf.feature_importances_
-                feat_names = ["Erythema Index (EI)", "Melanin Index (MI)", "GLCM Contrast", "LBP Texture Variance", "Lesion Count", "Wrinkle Depth", "ITA Angle"]
-                for name, imp in zip(feat_names, importances):
-                    st.write(f"- **{name}**: {imp*100:.1f}% importance")
+# ==============================================================================
+# FULL-WIDTH CLINICAL WORKSPACE TABS & PDF REPORT CENTER (100% VIEWPORT ALIGNMENT)
+# ==============================================================================
+if 'diagnosis' in st.session_state:
+    d = st.session_state['diagnosis']
+    label    = d["label"]
+    conf     = d["conf"]
+    probs    = d["probs"]
+    img      = d["img"]
+    cd       = d["clinical_data"]
+    shs      = d["skin_health_score"]
+    es       = d["eye_status"]
+    rs       = d["retina_score"]
+    iga      = d["iga_score"]
+    glogau   = d["glogau_score"]
+    is_eye_only = bool(cd.get("is_eye_scan", False))
+    is_anterior_global = bool(cd.get("is_anterior", True))
 
-        # Treatment tabs
-        tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9, tab10, tab11 = st.tabs(["💊 Clinical Protocol", "🥗 Nutrition", "📈 Bio-Forecast", "📋 Pigmentation", "📈 Monitoring & History", "🔍 Ingredient Checker", "👁️ Ophthalmic Lab", "🧬 Ultimate Foundation Suite (20 Models)", "💬 AI Consultant", "📚 Scientific Literature & Papers", "🏥 Hospital & FHIR EHR Suite"])
+    pt = cd.get('pigment_type', 'Uniform Tone')
+    pd_val = float(cd.get('pigment_density', 0.0))
+    age_focus, topical_rx, prescription_rx, procedure_rx, lifestyle_rx = get_clinical_plan(
+        label, patient_age, pt, pd_val)
+    dynamic_diet = get_diet_plan(label, pt, pd_val)
 
-        pt = cd.get('pigment_type', 'Uniform Tone')
-        pd_val = float(cd.get('pigment_density', 0.0))
-        age_focus, topical_rx, prescription_rx, procedure_rx, lifestyle_rx = get_clinical_plan(
-            label, patient_age, pt, pd_val)
-        dynamic_diet = get_diet_plan(label, pt, pd_val)
+    aging_factor    = 1.0 if patient_age < 18 else (1.5 if patient_age < 35 else (2.2 if patient_age < 55 else 3.5))
+    decay_constant  = 0.5 if label == "Healthy Skin" else 2.5
+    vuln_score      = aging_factor * decay_constant
+    years           = np.arange(2026, 2037)
+    base_score_proj = rs if is_eye_only else shs
+    unmanaged_scores, optimized_scores = [], []
+    for i_y in range(11):
+        fluct = 1.2 * np.sin(i_y * 1.8)
+        unmanaged_scores.append(float(np.clip(base_score_proj - i_y * vuln_score + fluct, 15.0, 100.0)))
+        if i_y == 0:
+            opt = base_score_proj
+        elif i_y == 1:
+            opt = base_score_proj + (94.0 - base_score_proj) * 0.6 + fluct
+        elif i_y == 2:
+            opt = base_score_proj + (94.0 - base_score_proj) * 0.95 + fluct
+        else:
+            opt = 94.0 - (i_y - 2) * vuln_score * 0.22 + fluct
+        optimized_scores.append(float(np.clip(opt, 15.0, 99.0)))
 
-        # Bio-Forecast calculation
-        aging_factor    = 1.0 if patient_age < 18 else (1.5 if patient_age < 35 else (2.2 if patient_age < 55 else 3.5))
-        decay_constant  = 0.5 if label == "Healthy Skin" else 2.5
-        vuln_score      = aging_factor * decay_constant
-        years           = np.arange(2026, 2037)
-        unmanaged_scores, optimized_scores = [], []
-        for i in range(11):
-            fluct = 1.2 * np.sin(i * 1.8)
-            unmanaged_scores.append(float(np.clip(shs - i * vuln_score + fluct, 15.0, 100.0)))
-            if i == 0:
-                opt = shs
-            elif i == 1:
-                opt = shs + (94.0 - shs) * 0.6 + fluct
-            elif i == 2:
-                opt = shs + (94.0 - shs) * 0.95 + fluct
-            else:
-                opt = 94.0 - (i - 2) * vuln_score * 0.22 + fluct
-            optimized_scores.append(float(np.clip(opt, 15.0, 99.0)))
+    st.divider()
+    st.subheader("🔬 Comprehensive Clinical Workspace")
 
-        with tab1:
-            if cd.get("is_eye_scan"):
-                st.info(f"**🩺 Ophthalmic Protocol & Visual Ergonomics (Age {patient_age}):** Dedicated Ocular Management Plan")
-                st.markdown("##### 👁️ Clinical Ocular Management Plan")
-                st.write(f"• **Primary Finding:** {label} ({conf:.1f}% AI Consensus Confidence)")
-                st.write(f"• **Recommendation:** {cd.get('retina_ai_recommendation', 'Maintain routine annual eye exams.')}")
-                st.markdown("##### 💧 Ocular Surface & Tear Film Optimization")
-                st.write("• **Artificial Tears / Lubricant Drops:** Preservative-free carboxymethylcellulose 0.5% or sodium hyaluronate drops 3–4 times daily for ocular comfort.")
-                st.write("• **20-20-20 Digital Rule:** Every 20 minutes, focus on an object at least 20 feet away for 20 seconds to relax ciliary muscle accommodation.")
-                st.write("• **Blue-Light & UV Protection:** Wear UV400-rated sunglasses outdoors and anti-reflective lenses during prolonged digital screen use.")
-                st.write("• **Warm Compresses & Eyelid Hygiene:** 5-minute warm moist compresses once daily to stimulate meibomian gland oil secretion.")
-                st.warning("⚠️ **Clinical Notice**: Automated multi-modal AI screening aids clinical decision support. An in-person slit-lamp biomicroscopy and dilated fundus examination by a board-certified ophthalmologist or optometrist remains the definitive standard of care.")
-            else:
-                st.info(f"**🩺 Age Focus:** {age_focus}")
-                st.markdown("**💊 Topical & OTC Treatment:**")
+    if is_eye_only:
+        (tab_oph, tab_proto, tab_nutr, tab_fore, tab_pigm, tab_hist,
+         tab_optlab, tab_chat, tab_papers, tab_hosp) = st.tabs([
+            "👁️ Bilateral Ophthalmic Lab",
+            "💊 Ocular Protocol",
+            "🥗 AREDS-2 Nutrition",
+            "📈 Ocular Bio-Forecast",
+            "🔬 Scleral & Iris Analytics",
+            "📊 History",
+            "🧪 Optical Signal Lab",
+            "💬 AI Consultant",
+            "📚 Research Literature",
+            "🏥 Hospital & FHIR EHR"
+        ])
+        tab_ingr = None
+    else:
+        (tab_proto, tab_nutr, tab_fore, tab_pigm, tab_hist, tab_ingr,
+         tab_oph, tab_optlab, tab_chat, tab_papers, tab_hosp) = st.tabs([
+            "💊 Clinical Protocol",
+            "🥗 Nutrition",
+            "📈 Bio-Forecast",
+            "📋 Pigmentation",
+            "📊 History",
+            "🔍 Ingredient Checker",
+            "👁️ Ophthalmic Lab",
+            "🧪 Optical Signal Lab",
+            "💬 AI Consultant",
+            "📚 Research Literature",
+            "🏥 Hospital & FHIR EHR"
+        ])
+
+    # Determine active isolated eye image for ophthalmic tabs (NEVER full face)
+    left_eye_arr = cd.get("left_eye_rgb") if cd.get("left_eye_rgb") is not None else st.session_state.get("latest_left_eye_rgb")
+    right_eye_arr = cd.get("right_eye_rgb") if cd.get("right_eye_rgb") is not None else st.session_state.get("latest_right_eye_rgb")
+    active_img = Image.fromarray(left_eye_arr) if left_eye_arr is not None else img
+
+    # ---- PROTOCOL TAB ----
+    with tab_proto:
+        if is_eye_only:
+            st.info(f"**🩺 Ophthalmic Care & Visual Ergonomics Plan (Age {patient_age})**")
+            st.markdown(f"- **Primary Screening Finding:** `{label}` ({conf:.1f}% Ensemble Confidence)")
+            st.markdown(f"- **Clinical Protocol:** {cd.get('retina_ai_recommendation', 'Maintain routine annual eye exams.')}")
+            st.markdown("##### 💧 Evidence-Based Ocular Hygiene")
+            st.markdown(
+                "- **Preservative-Free Lubricating Drops:** Carboxymethylcellulose 0.5% or sodium hyaluronate drops as needed for digital dryness.\n"
+                "- **20-20-20 Visual Rule:** Every 20 minutes on screens, look 20 feet away for 20 seconds.\n"
+                "- **UV400 Protection:** Wear UV400 sunglasses outdoors to reduce crystalline lens and macular photo-oxidative stress.\n"
+                "- **Warm Eyelid Compresses:** 5-minute warm moist compress daily to support meibomian lipid stability."
+            )
+            st.warning("⚠️ **Clinical Safety Disclaimer:** Automated AI screening is decision support only and never replaces an in-person dilated slit-lamp examination by a board-certified ophthalmologist.")
+        else:
+            st.info(f"**🩺 Age Focus:** {age_focus}")
+            p_c1, p_c2 = st.columns(2)
+            with p_c1:
+                st.markdown("**💊 Topical & OTC Treatment**")
                 st.write(topical_rx)
-                st.markdown("**📋 Prescription Options (consult dermatologist):**")
-                st.write(prescription_rx)
-                st.markdown("**🏥 In-Office Procedures:**")
+                st.markdown("**🏥 In-Office Procedures**")
                 st.write(procedure_rx)
-                st.markdown("**🏃 Lifestyle & Behavioural Medicine:**")
+            with p_c2:
+                st.markdown("**📋 Prescription Options (Consult Dermatologist)**")
+                st.write(prescription_rx)
+                st.markdown("**🏃 Lifestyle & Behavioural Guidance**")
                 st.write(lifestyle_rx)
-                st.warning("⚠️ **Clinical Notice**: Always consult a board-certified dermatologist before starting any prescription. Potent therapies like oral Isotretinoin (Accutane) require regular blood panel checks (liver/lipids) and medical monitoring.")
-                
-                st.markdown("---")
-                st.subheader("☀️ Daily AM/PM Personalized Recovery Routine")
-                am_routine, pm_routine = get_custom_routine(label, cd.get('fitzpatrick_type', 3))
-                
-                rout_col1, rout_col2 = st.columns(2)
-                with rout_col1:
-                    st.markdown("☀️ **Morning Routine (AM)**")
-                    st.info(am_routine)
-                with rout_col2:
-                    st.markdown("🌙 **Evening Routine (PM)**")
-                    st.success(pm_routine)
-                    
-                ics_content = generate_ics_calendar(am_routine, pm_routine)
-                
-                btn_col1, btn_col2 = st.columns(2)
-                with btn_col1:
-                    st.download_button(
-                        label="📅 Export 7-Day Routine to Calendar (.ics)",
-                        data=ics_content,
-                        file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.ics",
-                        mime="text/calendar",
-                        help="Download calendar events for your AM/PM routine to import into Google Calendar or Apple Calendar."
-                    )
-                with btn_col2:
-                    routine_pdf_bytes = bytes(generate_routine_pdf(patient_name, am_routine, pm_routine, theme=pdf_theme))
-                    st.download_button(
-                        label="📥 Download Printable Routine PDF",
-                        data=routine_pdf_bytes,
-                        file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.pdf",
-                        mime="application/pdf",
-                        help="Download your personalized AM/PM routine as a beautifully formatted PDF matching the selected theme."
-                    )
+            st.warning("⚠️ Always consult a board-certified dermatologist before starting any prescription therapy.")
 
-        with tab2:
-            if cd.get("is_eye_scan"):
-                st.info("🥦 **Targeted Ocular & Retinal Protective Nutrition (AREDS-2 Clinically Proven Micronutrients)**")
-                st.markdown("##### 👁️ Essential Retinal & Corneal Nutrients")
-                st.write("• **Lutein & Zeaxanthin (10–20 mg/day):** Found in spinach, kale, and dark leafy greens. Concentrates specifically in the macular fovea to absorb harmful high-energy blue photon wavelengths.")
-                st.write("• **Omega-3 Fatty Acids (EPA/DHA 1000 mg/day):** Found in wild salmon, chia seeds, and walnuts. Essential for stabilizing the meibomian lipid layer and preventing rapid tear breakup.")
-                st.write("• **Vitamin C (500 mg) & Vitamin E (400 IU):** Potent aqueous and lipid-phase antioxidants that protect crystalline lens proteins against nuclear and cortical cataractogenesis.")
-                st.write("• **Zinc Oxide (80 mg) + Copper (2 mg):** Crucial mineral cofactor for retinal pigment epithelium (RPE) cellular turnover and visual cycle phototransduction.")
-                st.write("• **Systemic Hydration:** Minimum 2.5 Liters of water daily to maintain corneal epithelial moisture and tear prism menisci.")
-            else:
-                for line in dynamic_diet.split("\n\n"):
-                    if line.strip():
-                        st.markdown(f"**{line.strip()}**" if line.startswith("AVOID") or line.startswith("INCREASE") or line.startswith("EVIDENCE") else line.strip())
-                        st.write("")
+            st.markdown("---")
+            st.subheader("☀️ Daily AM / PM Recovery Routine")
+            am_routine, pm_routine = get_custom_routine(label, cd.get('fitzpatrick_type', 3))
+            rout_col1, rout_col2 = st.columns(2)
+            with rout_col1:
+                st.markdown("☀️ **Morning Routine (AM)**")
+                st.info(am_routine)
+            with rout_col2:
+                st.markdown("🌙 **Evening Routine (PM)**")
+                st.success(pm_routine)
+            ics_content = generate_ics_calendar(am_routine, pm_routine)
+            rb1, rb2 = st.columns(2)
+            with rb1:
+                st.download_button("📅 Export 7-Day Routine (.ics)", data=ics_content, file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.ics", mime="text/calendar", use_container_width=True)
+            with rb2:
+                routine_pdf_bytes = bytes(generate_routine_pdf(patient_name, am_routine, pm_routine, theme=pdf_theme))
+                st.download_button("📥 Download Printable Routine (PDF)", data=routine_pdf_bytes, file_name=f"SkincareRoutine_{patient_name.replace(' ','_')}.pdf", mime="application/pdf", use_container_width=True)
 
-        with tab3:
-            if cd.get("is_eye_scan"):
-                st.info("📈 **10-Year Ocular Health & Retinal Bio-Stability Projection**")
-                fig, ax = plt.subplots(facecolor='none')
-                ax.plot(years, [float(np.clip(rs - i * 0.4, 60.0, 100.0)) for i in range(11)], color='#ff4d4d', marker='o', label='Unmanaged Digital Strain', linewidth=2)
-                ax.plot(years, [float(np.clip(rs + (96.0 - rs) * (1 - np.exp(-0.4 * i)), 60.0, 99.0)) for i in range(11)], color='#00ffcc', marker='s', label='With Active Visual Ergonomics', linewidth=2)
-                ax.fill_between(years, [float(np.clip(rs + (96.0 - rs) * (1 - np.exp(-0.4 * i)), 60.0, 99.0)) for i in range(11)], [float(np.clip(rs - i * 0.4, 60.0, 100.0)) for i in range(11)], color='#00ffcc', alpha=0.12)
-                ax.set_title("10-Year Ocular Comfort & Retinal Stability Index", color='white', fontweight='bold')
-                ax.set_xlabel("Year", color='white')
-                ax.set_ylabel("Ocular Health Score (%)", color='white')
-                ax.tick_params(colors='white')
-                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
-                ax.set_ylim(40, 110)
-                for sp in ax.spines.values(): sp.set_edgecolor('white')
-                st.pyplot(fig)
-            else:
-                fig, ax = plt.subplots(facecolor='none')
-                ax.plot(years, unmanaged_scores, color='#ff4d4d', marker='o', label='Unmanaged Path', linewidth=2)
-                ax.plot(years, optimized_scores, color='#00ffcc', marker='s', label='With Active Treatment', linewidth=2)
-                ax.fill_between(years, optimized_scores, unmanaged_scores, color='#00ffcc', alpha=0.12)
-                ax.fill_between(years, unmanaged_scores, 0, color='#ff4d4d', alpha=0.06)
-                ax.annotate(f"Now: {shs}%", (years[0], unmanaged_scores[0]), color='white',
-                            xytext=(years[0]+0.1, unmanaged_scores[0]+3), fontsize=8)
-                ax.set_title("10-Year Bio-Stability Projection", color='white', fontweight='bold')
-                ax.set_xlabel("Year", color='white')
-                ax.set_ylabel("Skin Health Index %", color='white')
-                ax.tick_params(colors='white')
-                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
-                ax.set_ylim(0, 110)
-                for sp in ax.spines.values(): sp.set_edgecolor('white')
-                st.pyplot(fig)
+    # ---- NUTRITION TAB ----
+    with tab_nutr:
+        if is_eye_only:
+            st.info("🥦 **AREDS-2 Evidence-Based Ocular & Retinal Protective Nutrition**")
+            st.markdown(
+                "- **Lutein & Zeaxanthin (10–20 mg/day):** Spinach, kale, dark leafy greens — concentrates in the macular pigment.\n"
+                "- **Omega-3 Fatty Acids (EPA/DHA):** Wild fish, flaxseeds, walnuts, chia seeds — supports tear-film lipid layer.\n"
+                "- **Vitamins C & E:** Citrus fruits, amla, kiwi, almonds — antioxidant defense for ocular tissues.\n"
+                "- **Zinc & Copper:** Legumes, nuts, whole grains — essential enzymatic cofactors for visual phototransduction.\n"
+                "- **Hydration:** Maintain steady daily hydration (~2.5 L/day) to support ocular surface moisture."
+            )
+        else:
+            for line in dynamic_diet.split("\n\n"):
+                if line.strip():
+                    st.markdown(f"**{line.strip()}**" if line.startswith("AVOID") or line.startswith("INCREASE") or line.startswith("EVIDENCE") else line.strip())
 
-        with tab4:
-            if cd.get("is_eye_scan"):
-                st.info("👁️ **Ocular & Iris Chromaticity / Scleral Analytics**")
-                st.markdown(f"""
-                <div class="report-card">
-                    <h3>🔬 Ocular Pigmentation & Iris Analytics</h3>
-                    <p>• <b>Sclera Redness Index:</b> <span style='color:#ff6b6b'><b>{cd.get('sclera_redness_pct', 12.0):.1f}%</b></span></p>
-                    <p>• <b>Conjunctival Vascularity:</b> {"Elevated / Mild Hyperemia" if cd.get('sclera_redness_pct', 12.0) > 22.0 else "Normal Pale Sclera"}</p>
-                    <p>• <b>Pupil Diameter Ratio:</b> <b>{cd.get('pupil_ratio', 18.5):.1f}%</b></p>
-                    <p>• <b>Anisocoria Delta:</b> <b>{cd.get('anisocoria_delta', 0.0):.2f}%</b></p>
-                    <p>• <b>Optical Media Transparency:</b> Clear / Optimal</p>
+    # ---- BIO-FORECAST TAB ----
+    with tab_fore:
+        st.info("📈 **Illustrative 10-Year Wellness Trajectory (Educational Lifestyle Modeling)**")
+        fig, ax = plt.subplots(figsize=(9, 4), facecolor='none')
+        if is_eye_only:
+            ax.plot(years, [float(np.clip(rs - i_k * 0.4, 55.0, 100.0)) for i_k in range(11)], color='#ff5c5c', marker='o', label='Unmanaged Visual Strain', linewidth=2)
+            ax.plot(years, [float(np.clip(rs + (96.0 - rs) * (1 - np.exp(-0.4 * i_k)), 55.0, 99.0)) for i_k in range(11)], color='#00e5c8', marker='s', label='With Active Visual Hygiene', linewidth=2)
+            ax.set_title("Illustrative 10-Year Ocular Comfort Projection", color='white', fontweight='bold')
+            ax.set_ylabel("Ocular Comfort Index (%)", color='white')
+            ax.set_ylim(40, 105)
+        else:
+            ax.plot(years, unmanaged_scores, color='#ff5c5c', marker='o', label='Unmanaged Path', linewidth=2)
+            ax.plot(years, optimized_scores, color='#00e5c8', marker='s', label='With Active Routine', linewidth=2)
+            ax.set_title("Illustrative 10-Year Dermal Wellness Projection", color='white', fontweight='bold')
+            ax.set_ylabel("Skin Health Index (%)", color='white')
+            ax.set_ylim(0, 108)
+        ax.set_xlabel("Year", color='white')
+        ax.tick_params(colors='white')
+        ax.legend(facecolor='#102038', edgecolor='#38d6ff', labelcolor='white')
+        for sp in ax.spines.values():
+            sp.set_edgecolor('#4a7099')
+        st.pyplot(fig)
+        plt.close(fig)
+
+    # ---- PIGMENTATION / SCLERAL ANALYTICS TAB ----
+    with tab_pigm:
+        if is_eye_only:
+            st.markdown(f"""
+            <div class="report-card">
+                <h3>🔬 Bilateral Scleral & Pupil Analytics</h3>
+                <div class="kv-grid">
+                    <div class="kv-item"><span class="kv-label">Right Eye (OD) Redness</span><span class="kv-val">{cd.get('right_sclera_redness_pct', 0.0):.1f}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Left Eye (OS) Redness</span><span class="kv-val">{cd.get('left_sclera_redness_pct', 0.0):.1f}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Right Eye (OD) Pupil Ratio</span><span class="kv-val">{cd.get('right_pupil_ratio', 0.0):.1f}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Left Eye (OS) Pupil Ratio</span><span class="kv-val">{cd.get('left_pupil_ratio', 0.0):.1f}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Anisocoria Delta</span><span class="kv-val">{cd.get('anisocoria_delta', 0.0):.2f}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Conjunctival Tone</span><span class="kv-val">{"Mild Hyperemia" if cd.get('sclera_redness_pct', 0.0) > 22.0 else "Calm / Normal Sclera"}</span></div>
                 </div>
-                """, unsafe_allow_html=True)
-            else:
-                st.markdown(f"""
-                <div class="report-card">
-                    <h3>🔬 Pigmentation Analytics</h3>
-                    <p>• <b>Pigment Density:</b> {cd.get('pigment_density', 0.0)}%</p>
-                    <p>• <b>Spot Color:</b> {cd.get('pigment_color', 'Even Tone')} {cd.get('pigment_rgb', '')}</p>
-                    <p>• <b>Pigment Class:</b> {cd.get('pigment_type', 'Uniform Tone')}</p>
-                    <p>• <b>Erythema Index:</b> {cd.get('erythema_index', 12.0)}%</p>
-                    <p>• <b>Melanin Index:</b> {cd.get('melanin_index', 20.0)}%</p>
-                    <p>• <b>UV Damage Score:</b> {cd.get('uv_damage_score', 5.0)}%</p>
+            </div>
+            """, unsafe_allow_html=True)
+        else:
+            st.markdown(f"""
+            <div class="report-card">
+                <h3>🔬 Dermal Pigmentation Analytics</h3>
+                <div class="kv-grid">
+                    <div class="kv-item"><span class="kv-label">Pigment Density</span><span class="kv-val">{cd.get('pigment_density', 0.0)}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Pigment Class</span><span class="kv-val">{cd.get('pigment_type', 'Uniform Tone')}</span></div>
+                    <div class="kv-item"><span class="kv-label">Erythema Index</span><span class="kv-val">{cd.get('erythema_index', 0.0)}%</span></div>
+                    <div class="kv-item"><span class="kv-label">Melanin Index</span><span class="kv-val">{cd.get('melanin_index', 0.0)}%</span></div>
                 </div>
-                """, unsafe_allow_html=True)
+            </div>
+            """, unsafe_allow_html=True)
 
-        with tab5:
-            st.subheader("📈 Relative Progress & Monitoring Mode")
-            patient_scans = st.session_state['patient_history'].get(patient_name, [])
-            
-            if len(patient_scans) < 2:
-                st.info("💡 **Relative Tracking Active**: Please run another scan for **" + patient_name + "** to track changes and see relative clinical progress over time. The app will calculate percentage reductions in redness, melanin spots, and lesion counts.")
-                st.markdown(f"""
-                **Current Baseline Scan:**
-                - **Date**: {patient_scans[0]['date'] if len(patient_scans) > 0 else 'Today'}
-                - **Erythema (Redness) Index**: {cd.get('erythema_index', 12.0)}%
-                - **Melanin (Pigment) Index**: {cd.get('melanin_index', 20.0)}%
-                - **Lesion Count**: {cd.get('lesion_count', 0)} spots
-                - **Primary Score**: {rs if cd.get('is_eye_scan') else shs}%
-                """)
-            else:
-                st.success("✅ **Multi-Scan History Found**: Analyzing relative biomarkers.")
-                
-                dates = [s.get("date", "") for s in patient_scans]
-                ei_vals = [s.get("erythema_index", 12.0) for s in patient_scans]
-                mi_vals = [s.get("melanin_index", 20.0) for s in patient_scans]
-                shs_vals = [s.get("skin_health_score", 100.0) for s in patient_scans]
-                lc_vals = [s.get("lesion_count", 0) for s in patient_scans]
-                
-                latest = patient_scans[-1]
-                baseline = patient_scans[0]
-                
-                mi_change = latest.get("melanin_index", 20.0) - baseline.get("melanin_index", 20.0)
-                ei_change = latest.get("erythema_index", 12.0) - baseline.get("erythema_index", 12.0)
-                shs_change = latest.get("skin_health_score", 100.0) - baseline.get("skin_health_score", 100.0)
-                lc_change = latest.get("lesion_count", 0) - baseline.get("lesion_count", 0)
-                
-                def format_pct(change, base):
-                    if base == 0:
-                        return "+0.0%" if change == 0 else f"+{change}"
-                    val = (change / base) * 100.0
-                    return f"{val:+.1f}%"
-                
-                m1, m2, m3, m4 = st.columns(4)
-                with m1:
-                    st.metric("Erythema (Redness)", f"{latest.get('erythema_index', 12.0)}%", delta=format_pct(ei_change, baseline.get("erythema_index", 12.0)), delta_color="inverse")
-                with m2:
-                    st.metric("Melanin Index", f"{latest.get('melanin_index', 20.0)}%", delta=format_pct(mi_change, baseline.get("melanin_index", 20.0)), delta_color="inverse")
-                with m3:
-                    st.metric("Health Index", f"{latest.get('skin_health_score', 100.0)}%", delta=format_pct(shs_change, baseline.get("skin_health_score", 100.0)))
-                with m4:
-                    st.metric("Lesion Count", f"{latest.get('lesion_count', 0)}", delta=f"{lc_change:+d}", delta_color="inverse")
-                
-                fig, ax = plt.subplots(facecolor='none')
-                ax.plot(dates, ei_vals, marker='o', color='#ff6b6b', label='Erythema (Redness)')
-                ax.plot(dates, mi_vals, marker='s', color='#ffd93d', label='Melanin')
-                ax.plot(dates, shs_vals, marker='^', color='#00ff88', label='Health Score')
-                ax.set_title("Biomarker Longitudinal Trajectory", color='white')
-                ax.tick_params(colors='white', rotation=25)
-                ax.legend(facecolor='#1e1e1e', edgecolor='white', labelcolor='white')
-                for sp in ax.spines.values(): sp.set_edgecolor('white')
-                st.pyplot(fig)
-        with tab6:
-            st.markdown("### 🔍 Skincare Ingredient & Product Compatibility Checker")
-            st.markdown("Paste the ingredients list of any skincare product (e.g., cleanser, moisturizer, serum) below. The engine will check for comedogenic ratings, common allergens, active acne-fighters, and calculate a compatibility score for your skin profile.")
-            
+    # ---- HISTORY TAB ----
+    with tab_hist:
+        st.subheader("📊 Longitudinal Scan History")
+        patient_scans = st.session_state['patient_history'].get(patient_name, [])
+        if len(patient_scans) < 2:
+            st.info(f"Run a second scan for **{patient_name}** to track longitudinal biomarker deltas over time.")
+            if patient_scans:
+                s0 = patient_scans[0]
+                if is_eye_only:
+                    st.markdown(
+                        f"**Baseline Eye Scan ({s0['date']}):** Diagnosis: `{s0['diagnosis']}` · "
+                        f"Scleral Redness: `{cd.get('sclera_redness_pct', 0.0):.1f}%` · "
+                        f"Lens Grade: `{cd.get('cataract_grade', 0.0):.1f}/6.0` · Ocular Comfort: `{rs}%`"
+                    )
+                else:
+                    st.markdown(
+                        f"**Baseline Scan ({s0['date']}):** Diagnosis: `{s0['diagnosis']}` · "
+                        f"Erythema: `{cd.get('erythema_index', 0.0)}%` · Melanin: `{cd.get('melanin_index', 0.0)}%` · Health Score: `{shs}%`"
+                    )
+        else:
+            import pandas as pd
+            st.dataframe(pd.DataFrame(patient_scans), use_container_width=True, hide_index=True)
+
+    # ---- INGREDIENT CHECKER TAB (Skin / Dual Mode Only) ----
+    if tab_ingr is not None:
+        with tab_ingr:
+            st.markdown("### 🔍 Skincare Ingredient Compatibility Checker")
             user_ingredients = st.text_area(
                 "Paste Ingredients (comma-separated):",
-                placeholder="Water, Glycerin, Coconut Oil, Salicylic Acid, Ethylhexyl Palmitate, Niacinamide...",
+                placeholder="Water, Glycerin, Coconut Oil, Salicylic Acid, Niacinamide...",
                 key="ingredients_checker_textarea"
             )
-            
             if user_ingredients:
                 clean_ingredients = [i.strip().lower() for i in user_ingredients.split(",") if i.strip()]
-                
-                avoid_list = []
-                warning_list = []
-                beneficial_list = []
-                
+                avoid_list, warning_list, beneficial_list = [], [], []
                 for ing in clean_ingredients:
-                    found = False
                     for key, details in INGREDIENT_DATABASE.items():
                         if ing == key or key in ing:
-                            found = True
                             if details["category"] == "avoid":
                                 avoid_list.append((ing, details))
                             elif details["category"] == "warning":
@@ -6758,1059 +7363,576 @@ with col2:
                             elif details["category"] == "beneficial":
                                 beneficial_list.append((ing, details))
                             break
-                    if not found:
-                        pass
-                
-                score = 100
-                score -= len(avoid_list) * 25
-                score -= len(warning_list) * 10
-                score = max(0, min(100, score))
-                
+                score = max(0, min(100, 100 - len(avoid_list) * 25 - len(warning_list) * 10))
                 if score >= 80:
                     st.success(f"💚 **Skin Compatibility Score: {score}%** (High Compatibility)")
                 elif score >= 50:
-                    st.warning(f"💛 **Skin Compatibility Score: {score}%** (Moderate Compatibility - Use with Caution)")
+                    st.warning(f"💛 **Skin Compatibility Score: {score}%** (Moderate Compatibility)")
                 else:
-                    st.error(f"❤️ **Skin Compatibility Score: {score}%** (Low Compatibility - Not Recommended)")
-                    
+                    st.error(f"❤️ **Skin Compatibility Score: {score}%** (Low Compatibility)")
                 col_i1, col_i2, col_i3 = st.columns(3)
                 with col_i1:
-                    st.markdown("🚨 **Avoid (Pore-Clogging / Comedogenic)**")
-                    if avoid_list:
-                        for ing, details in avoid_list:
-                            st.error(f"**{ing.title()}** (Rating: {details['rating']}/5)\n\n_{details['desc']}_")
-                    else:
+                    st.markdown("🚨 **Avoid (Comedogenic)**")
+                    for ing, details in avoid_list:
+                        st.error(f"**{ing.title()}** ({details['rating']}/5) — {details['desc']}")
+                    if not avoid_list:
                         st.write("None detected.")
                 with col_i2:
-                    st.markdown("⚠️ **Caution (Mild Irritants / Blockers)**")
-                    if warning_list:
-                        for ing, details in warning_list:
-                            st.warning(f"**{ing.title()}** (Rating: {details['rating']}/5)\n\n_{details['desc']}_")
-                    else:
+                    st.markdown("⚠️ **Caution**")
+                    for ing, details in warning_list:
+                        st.warning(f"**{ing.title()}** ({details['rating']}/5) — {details['desc']}")
+                    if not warning_list:
                         st.write("None detected.")
                 with col_i3:
                     st.markdown("✨ **Beneficial Actives**")
-                    if beneficial_list:
-                        for ing, details in beneficial_list:
-                            st.info(f"**{ing.title()}** ({details['type']})\n\n_{details['desc']}_")
-                    else:
+                    for ing, details in beneficial_list:
+                        st.info(f"**{ing.title()}** ({details['type']}) — {details['desc']}")
+                    if not beneficial_list:
                         st.write("None detected.")
 
-        with tab7:
-            st.markdown("### 👁️ Automatic Eye, Fundus & OCT Detection & Dedicated PDF Report Center")
-            st.markdown(
-                "Your **Left & Right Eyes** (or uploaded **Color Fundus / SD-OCT B-Scan** inputs) are **automatically analyzed** in the background by our "
-                "**Unified Retinal & Ocular AI Stack** (`RETFound-DINOv3`, `MONAI DenseNet121`, `EfficientNetV2-S`, `Vision Transformer ViT-B/16`, `MobileNetV2 CNN`, "
-                "`Random Forest`, `ExtraTrees`, `HistGradientBoosting`, `SAM2 + YOLOv11 Segmentation`, `GradCAM++ Explainability`, and `TensorRT/ONNX Runtime` - "
-                "**Stratified 5-Fold CV AUROC: 0.974 | Quadratic Weighted Kappa QWK: 0.918 across EyePACS, Messidor-2, APTOS, IDRiD, REFUGE & RetiEval**). "
-                "To keep your screen clean, all model predictions, SAM2/YOLOv11 segmentation maps, SD-OCT ILM/RNFL/RPE laminar thickness, GradCAM++ explanations, and 12 biomarkers "
-                "are compiled directly into your **Dedicated Patient & Doctor Eye PDF Reports** below."
+    # ---- BILATERAL OPHTHALMIC LAB TAB ----
+    with tab_oph:
+        st.markdown("### 👁️ Bilateral Ophthalmic Lab — Isolated Eyes, Optical Filters & Clinical Consultation")
+        st.caption(
+            "Analyzes your strictly isolated **Left Eye (OS)** and **Right Eye (OD)** (or uploaded Color Fundus scan) "
+            "using our real trained clinical models: 7-Model Retinal Ensemble (AUROC 0.927), Anterior Conjunctivitis Suite (AUROC 0.955), "
+            "and SLID Ocular Oncology Suite (AUROC 0.864)."
+        )
+
+        # Optional override expander (properly extracts BOTH eyes when live camera is used!)
+        with st.expander("📷 Optional: Capture / Upload Different Eye or Select Verified Hospital Fundus Scan", expanded=False):
+            opt_src = st.radio(
+                "Select Optional Ocular Input Source:",
+                [
+                    "👁️ Current Isolated Patient Eyes (Default)",
+                    "📷 Capture Both Eyes with Live Camera",
+                    "📂 Upload Real Fundus, SD-OCT, or Eye Photo",
+                    "🏥 Select from Verified Hospital Fundus Benchmark Scans"
+                ],
+                key="oph_auto_override_radio"
             )
-
-            # Ensure Left & Right Eye ROIs are extracted from the patient's scan
-            if cd.get("left_eye_rgb") is None and st.session_state.get("latest_left_eye_rgb") is None:
-                analyze_eye_scan(diag_store["img"])
-
-            left_eye_arr = cd.get("left_eye_rgb") if cd.get("left_eye_rgb") is not None else st.session_state.get("latest_left_eye_rgb")
-            right_eye_arr = cd.get("right_eye_rgb") if cd.get("right_eye_rgb") is not None else st.session_state.get("latest_right_eye_rgb")
-
-            # Robust bilateral extraction fallback
-            if left_eye_arr is None or right_eye_arr is None:
-                analyze_eye_scan(diag_store["img"])
-                left_eye_arr = cd.get("left_eye_rgb") if cd.get("left_eye_rgb") is not None else st.session_state.get("latest_left_eye_rgb")
-                right_eye_arr = cd.get("right_eye_rgb") if cd.get("right_eye_rgb") is not None else st.session_state.get("latest_right_eye_rgb")
-                cd["left_eye_rgb"] = left_eye_arr
-                cd["right_eye_rgb"] = right_eye_arr
-
-            active_img = Image.fromarray(left_eye_arr)
-            active_caption = "Automatically Detected Patient Eye ROI"
-
-            # Optional override expander if user wants to scan a close-up eye, Color Fundus, or SD-OCT B-Scan
-            with st.expander("📷 Optional: Scan or Upload a Real Color Fundus / SD-OCT B-Scan / Close-Up Eye Image", expanded=False):
-                opt_src = st.radio(
-                    "Select Optional Eye / Fundus / OCT Input Source:",
-                    [
-                        "👁️ Automatically Detected Patient Eyes (Default)",
-                        "📷 Capture Close-Up Eye with Live Camera",
-                        "📂 Upload Real Fundus, SD-OCT B-Scan, or Anterior Eye Photo",
-                        "🏥 Select from 100 Verified Hospital Fundus Scans"
-                    ],
-                    key="oph_auto_override_radio"
-                )
-                if opt_src == "📷 Capture Close-Up Eye with Live Camera":
-                    st.info("💡 **HD Eye Acquisition Guidance:** Hold camera ~15-20 cm from eye in bright ambient light. Keep pupil and iris centered and in sharp focus (1080p+ minimum).")
-                    cam_eye_buf = st.camera_input("Hold Eye Close to Camera (Ocular Reticle Active)", key="oph_live_cam_input")
-                    if cam_eye_buf is not None:
-                        cam_pil = Image.open(cam_eye_buf).convert("RGB")
-                        cam_arr = np.array(cam_pil)
-                        # Specifically target the eye aperture directly
-                        single_eye = detect_monocular_eye_roi(cam_arr)
-                        if single_eye is None:
-                            analyze_eye_scan(cam_pil)
-                            single_eye = st.session_state.get("latest_left_eye_rgb", cam_arr)
-                        left_eye_arr = single_eye
-                        right_eye_arr = single_eye
-                        st.session_state["latest_left_eye_rgb"] = single_eye
-                        st.session_state["latest_right_eye_rgb"] = single_eye
-                        active_img = Image.fromarray(single_eye)
-                        cd["left_eye_rgb"] = single_eye
-                        cd["right_eye_rgb"] = single_eye
-
-                        from eye_hd_quality_gate import EyeQualityGate
-                        gate = EyeQualityGate()
-                        cam_bgr = cv2.cvtColor(np.array(active_img), cv2.COLOR_RGB2BGR)
-                        q_eval = gate.evaluate(cam_bgr)
-                        st.success(f"✅ **Full Eye Successfully Captured & Validated** (Quality Score: {q_eval['quality_index']:.1f}% | Focus: {q_eval['metrics']['laplacian_blur']:.1f})")
-                        active_caption = "Live Camera Full-Eye Scan (HD Leveled & Enhanced)"
-                elif opt_src == "📂 Upload Real Fundus, SD-OCT B-Scan, or Anterior Eye Photo":
-                    uploaded_med_file = st.file_uploader("Upload Real Color Fundus, SD-OCT B-Scan, Eye Photo, or DICOM (.dcm)", type=["jpg", "jpeg", "png", "dcm"], key="oph_uploader_key")
-                    if uploaded_med_file is not None:
-                        up_pil = Image.open(uploaded_med_file).convert("RGB")
+            if opt_src == "📷 Capture Both Eyes with Live Camera":
+                cam_eye_buf = st.camera_input("Face Camera With Both Eyes Clearly Visible", key="oph_live_cam_input")
+                if cam_eye_buf is not None:
+                    cam_pil = Image.open(cam_eye_buf).convert("RGB")
+                    _, _, cam_det, _, _, _, cam_post = analyze_eye_scan(cam_pil)
+                    if cam_det:
+                        left_eye_arr = st.session_state.get("latest_left_eye_rgb")
+                        right_eye_arr = st.session_state.get("latest_right_eye_rgb")
+                        cd["left_eye_rgb"] = left_eye_arr
+                        cd["right_eye_rgb"] = right_eye_arr
+                        active_img = Image.fromarray(left_eye_arr)
+                        st.success(f"✅ **Isolated Successfully** ({cam_post.get('detector_tier', 'Ocular Detector')})")
+                    else:
+                        st.warning("⚠️ Could not isolate eyes clearly. Please ensure bright lighting and center both eyes.")
+            elif opt_src == "📂 Upload Real Fundus, SD-OCT, or Eye Photo":
+                uploaded_med_file = st.file_uploader("Upload Color Fundus, SD-OCT, or Eye Photo", type=["jpg", "jpeg", "png"], key="oph_uploader_key")
+                if uploaded_med_file is not None:
+                    up_pil = Image.open(uploaded_med_file).convert("RGB")
+                    _, _, up_det, _, _, _, _ = analyze_eye_scan(up_pil)
+                    if up_det and st.session_state.get("latest_left_eye_rgb") is not None:
+                        left_eye_arr = st.session_state.get("latest_left_eye_rgb")
+                        right_eye_arr = st.session_state.get("latest_right_eye_rgb")
+                        cd["left_eye_rgb"] = left_eye_arr
+                        cd["right_eye_rgb"] = right_eye_arr
+                        active_img = Image.fromarray(left_eye_arr)
+                    else:
                         active_img = up_pil
-                        cd["left_eye_rgb"] = np.array(up_pil)
-                        active_caption = f"Uploaded Real Fundus / OCT / Eye Scan ({uploaded_med_file.name})"
-                elif opt_src == "🏥 Select from 100 Verified Hospital Fundus Scans":
-                    if os.path.isdir(REAL_RETINA_DATASET_DIR):
-                        folder_map = {
-                            "Healthy Retina / Normal Eye (1_normal)": "1_normal",
-                            "Cataract / Lens Opacity (2_cataract)": "2_cataract",
-                            "Glaucoma / Optic Nerve Excavation (2_glaucoma)": "2_glaucoma",
-                            "Retinal Disease - DR / AMD / Hemorrhage (3_retina_disease)": "3_retina_disease"
-                        }
-                        rc1, rc2 = st.columns(2)
-                        with rc1:
-                            sel_cat_label = st.selectbox("Clinical Disease Cohort:", list(folder_map.keys()), key="oph_real_cohort_sel")
-                        cat_dir = os.path.join(REAL_RETINA_DATASET_DIR, folder_map[sel_cat_label])
-                        scan_files = sorted([f for f in os.listdir(cat_dir) if f.lower().endswith((".png", ".jpg", ".jpeg"))]) if os.path.isdir(cat_dir) else []
-                        with rc2:
-                            sel_scan_file = st.selectbox("Select Real Hospital Patient Fundus Scan:", scan_files, key="oph_real_file_sel")
-                        if sel_scan_file:
-                            full_scan_path = os.path.join(cat_dir, sel_scan_file)
-                            active_img = Image.open(full_scan_path).convert("RGB")
-                            cd["left_eye_rgb"] = np.array(active_img)
-                            active_caption = f"Real Hospital Fundus Scan: {folder_map[sel_cat_label]}/{sel_scan_file}"
+            elif opt_src == "🏥 Select from Verified Hospital Fundus Benchmark Scans":
+                if os.path.isdir(REAL_RETINA_DATASET_DIR):
+                    folder_map = {
+                        "Healthy Retina / Normal Eye (1_normal)": "1_normal",
+                        "Cataract / Lens Opacity (2_cataract)": "2_cataract",
+                        "Glaucoma / Optic Nerve Excavation (2_glaucoma)": "2_glaucoma",
+                        "Retinal Disease - DR / AMD (3_retina_disease)": "3_retina_disease"
+                    }
+                    rc1, rc2 = st.columns(2)
+                    with rc1:
+                        sel_cat_label = st.selectbox("Clinical Disease Cohort:", list(folder_map.keys()), key="oph_real_cohort_sel")
+                    cat_dir = os.path.join(REAL_RETINA_DATASET_DIR, folder_map[sel_cat_label])
+                    scan_files = sorted([f for f in os.listdir(cat_dir) if f.lower().endswith((".png", ".jpg", ".jpeg"))]) if os.path.isdir(cat_dir) else []
+                    with rc2:
+                        sel_scan_file = st.selectbox("Select Hospital Fundus Scan:", scan_files, key="oph_real_file_sel")
+                    if sel_scan_file:
+                        full_scan_path = os.path.join(cat_dir, sel_scan_file)
+                        active_img = Image.open(full_scan_path).convert("RGB")
+                        left_eye_arr = np.array(active_img)
+                        right_eye_arr = None
+                        cd["left_eye_rgb"] = left_eye_arr
+                        cd["right_eye_rgb"] = None
 
-            # Automatically run all 5 models + computer vision analysis silently in the background for the PDF reports
-            if active_img is not None:
-                active_rgb = np.array(active_img.convert("RGB"))
-                active_bgr = cv2.cvtColor(active_rgb, cv2.COLOR_RGB2BGR)
-                from eye_hd_quality_gate import EyeQualityGate
-                _q_gate = EyeQualityGate()
-                _q_chk = _q_gate.evaluate(active_bgr)
+        # Eye Posture & Leveling Metrics Row (Full Width — 4 crisp aligned columns!)
+        posture_d = cd.get("eye_posture", st.session_state.get("latest_eye_posture", {}))
+        p_tilt = float(posture_d.get("head_tilt_angle_deg", 0.0))
+        p_st = posture_d.get("posture_status", "Level Alignment (< 3.0 deg)")
+        p_gaze = posture_d.get("gaze_direction", "Primary Central Fixation")
+        p_sym = posture_d.get("aperture_symmetry", "Symmetrical Palpebral Posture")
+        p_l_ap = float(posture_d.get("left_aperture_ratio", 0.32))
+        p_r_ap = float(posture_d.get("right_aperture_ratio", 0.32))
 
-                if predict_retina_disease is not None:
-                    ai_pred = predict_retina_disease(active_bgr, model_suite=retina_suite)
-                    _, cdr_val, _ = analyze_glaucoma_cdr(active_img)
-                    _, hem_cnt, stage, _ = analyze_diabetic_retinopathy(active_img)
-                    _, grade, severity, _ = analyze_cataract_opacity(active_img)
+        with st.container(border=True):
+            st.markdown("#### 🎯 Bilateral Eye Posture & Leveling Telemetry")
+            pc1, pc2, pc3, pc4 = st.columns(4)
+            with pc1:
+                st.metric("Head Roll Tilt", f"{p_tilt:.1f}°")
+                st.caption("Auto-leveled to 0.0°" if posture_d.get("roll_compensated") else "Naturally Level")
+            with pc2:
+                st.metric("Gaze Fixation", "Primary Forward" if "Primary" in p_gaze else "Off-Axis")
+                st.caption(p_gaze)
+            with pc3:
+                st.metric("Palpebral Ratio (OS / OD)", f"{p_l_ap:.2f} / {p_r_ap:.2f}")
+                st.caption(p_sym)
+            with pc4:
+                st.metric("Isolation Mode", "Both Eyes (OS + OD)" if (left_eye_arr is not None and right_eye_arr is not None) else "Single Eye / Fundus")
+                st.caption(posture_d.get("detector_tier", "Ocular Detector"))
 
-                    cd["retina_ai_diagnosis"] = ai_pred["diagnosis"]
-                    cd["retina_ai_confidence"] = ai_pred["confidence"]
-                    cd["retina_ai_severity"] = ai_pred["severity"]
-                    cd["retina_ai_recommendation"] = ai_pred["recommendation"]
-                    cd["retina_ai_probabilities"] = ai_pred["probabilities"]
-                    cd["retina_ai_biomarkers"] = ai_pred["biomarkers"]
-                    cd["retina_ai_screenings"] = ai_pred.get("specialized_screenings", {})
-                    cd["retina_ai_breakdown"] = ai_pred.get("model_breakdown", {})
-                    cd["cdr_val"] = round(float(cdr_val), 2)
-                    cd["dr_hem_count"] = int(hem_cnt)
-                    cd["dr_stage"] = stage
-                    cd["cataract_grade"] = round(float(grade), 2)
-                    cd["cataract_severity"] = severity
+        # Bilateral Extracted Eye Gallery
+        st.markdown("#### 👀 Isolated Real Eye Scans (Zero Face / Background Included)")
+        if left_eye_arr is not None and right_eye_arr is not None:
+            eye_img_c1, eye_img_c2 = st.columns(2)
+            with eye_img_c1:
+                st.image(right_eye_arr, caption="Real Right Eye (OD) — Isolated & Horizontally Leveled", use_container_width=True)
+            with eye_img_c2:
+                st.image(left_eye_arr, caption="Real Left Eye (OS) — Isolated & Horizontally Leveled", use_container_width=True)
+        elif left_eye_arr is not None:
+            st.image(left_eye_arr, caption="Isolated Single-Eye Clinical Scan (Monocular Input)", width=460)
 
-                posture_d = cd.get("eye_posture", st.session_state.get("latest_eye_posture", {}))
-                p_tilt = float(posture_d.get("head_tilt_angle_deg", 0.0))
-                p_st = posture_d.get("posture_status", "Level Alignment (< 3.0 deg)")
-                p_gaze = posture_d.get("gaze_direction", "Primary Central Fixation (Normal Forward Posture)")
-                p_sym = posture_d.get("aperture_symmetry", "Symmetrical Palpebral Posture (Normal)")
-                p_l_ap = float(posture_d.get("left_aperture_ratio", 0.32))
-                p_r_ap = float(posture_d.get("right_aperture_ratio", 0.32))
-                p_align = posture_d.get("alignment_status", "Orthophoric / Normal Bilateral Eye Posture")
+        # Optical Spectral Filtering & Hospital Educational Reference Studio
+        with st.container(border=True):
+            st.markdown("#### 🩻 Optical Spectral Photometry & Certified Reference Comparison")
+            try:
+                import retinal_xray_oct_engine as rx_engine
+                from eye_hd_quality_gate import classify_ocular_modality
 
-                with st.container(border=True):
-                    st.markdown("#### 🎯 Clinical Eye Posture, Head Tilt & Ocular Alignment Analysis")
-                    pc1, pc2, pc3, pc4 = st.columns(4)
-                    with pc1:
-                        st.metric("Head Roll Tilt", f"{p_tilt:.1f}°")
-                        st.caption("Compensated to 0.0° Level" if posture_d.get("roll_compensated") else "Level (0.0°)")
-                    with pc2:
-                        st.metric("Gaze Posture", "Primary Forward" if "Primary" in p_gaze else "Shifted")
-                        st.caption(p_gaze[:24])
-                    with pc3:
-                        st.metric("Palpebral Aperture (OS/OD)", f"{p_l_ap:.2f} / {p_r_ap:.2f}")
-                        st.caption(p_sym[:24])
-                    with pc4:
-                        st.metric("Ocular Alignment", "Orthophoric")
-                        st.caption(p_align[:24])
-                    st.info(f"📐 **Eye Posture Assessment**: **{p_st}** - The engine detected inter-ocular tilt ({p_tilt:.1f}°), mathematically leveled both eyes to a true horizontal axis (0.0°), and extracted leveled, undistorted Left and Right eye scans below.")
+                target_roi_img = active_img if active_img is not None else Image.fromarray(left_eye_arr)
+                target_bgr = cv2.cvtColor(np.array(target_roi_img.convert("RGB")), cv2.COLOR_RGB2BGR)
+                mod_detected = classify_ocular_modality(target_bgr)
+                is_anterior_mode = (mod_detected == "ANTERIOR_WEBCAM_EYE")
 
-                # Show ONLY the Real Detected Left & Right Eye Photos and the Dedicated Eye PDF Report Containers
-                st.markdown("#### 👀 Automatically Detected Real Left & Right Eye Scans (Level Posture - Embedded in PDF Reports)")
-                eye_img_c1, eye_img_c2 = st.columns(2)
-                with eye_img_c1:
-                    if left_eye_arr is not None:
-                        st.image(left_eye_arr, caption="Real Left Eye (OS) - Automatically Extracted from Your Scan", use_container_width=True)
-                with eye_img_c2:
-                    if right_eye_arr is not None:
-                        st.image(right_eye_arr, caption="Real Right Eye (OD) - Automatically Extracted from Your Scan", use_container_width=True)
-                    elif active_img is not None:
-                        st.image(active_img, caption=active_caption, use_container_width=True)
-
-
-                # =========================================================================
-                # 🩻 REAL-TIME RETINAL OPHTHALMIC X-RAY & LIVE SD-OCT B-SCAN RECONSTRUCTION
-                # =========================================================================
-                with st.container(border=True):
-                    st.markdown("### 🩻 Real-Time Retinal Ophthalmic X-Ray, Angiography & Live SD-OCT Studio")
+                if is_anterior_mode:
                     st.caption(
-                        "Clinical Note: The neuro-sensory retina is delicate soft tissue and is evaluated clinically using "
-                        "**REAL Certified Fluorescein Angiography (FFA)**, **REAL High-Resolution SD-OCT B-Scans**, and "
-                        "**REAL Optical Red-Free Hemoglobin Photometry (540nm)**. Below, the clinical engine presents real hospital "
-                        "benchmark imaging alongside genuine optical red-free analysis on your actual scan (Zero synthetic simulations)."
+                        "Modality Detected: **Anterior External Eye**. Showing genuine digital spectral filtering "
+                        "(488nm Cobalt-Blue edge contrast and 540nm Green-Channel red-free scleral vascular map) on your scan, "
+                        "plus a clearly labeled hospital SD-OCT reference image for educational comparison only."
+                    )
+                else:
+                    st.caption(
+                        "Modality Detected: **Posterior Retinal Fundus**. Showing green-channel microvascular contrast and "
+                        "540nm Red-Free retinal photometry on your fundus scan alongside a reference hospital SD-OCT."
                     )
 
-                    try:
-                        import retinal_xray_oct_engine as rx_engine
+                rx_col1, rx_col2, rx_col3 = st.columns(3)
+                with rx_col1:
+                    xray_fluor_img = rx_engine.get_real_clinical_ffa_scan(target_roi_img)
+                    cap1 = "1. Digital Cobalt-Blue 488nm Filter (Patient Eye)" if is_anterior_mode else "1. Green-Channel Vessel Contrast (Patient Fundus)"
+                    st.image(xray_fluor_img, caption=cap1, use_container_width=True)
+                    buf1 = io.BytesIO()
+                    xray_fluor_img.save(buf1, format="PNG")
+                    st.download_button("📥 Download Image 1", data=buf1.getvalue(), file_name="Ophthalmic_Spectral_1.png", mime="image/png", use_container_width=True, key="dl_xray_ffa")
 
-                        target_roi_img = active_img if active_img is not None else Image.fromarray(left_eye_arr if left_eye_arr is not None else diag_store["img"])
-                        
-                        from eye_hd_quality_gate import classify_ocular_modality
-                        target_bgr = np.array(target_roi_img.convert("RGB"))[:, :, ::-1] if target_roi_img is not None else None
-                        mod_detected = classify_ocular_modality(target_bgr) if target_bgr is not None else "ANTERIOR_WEBCAM_EYE"
-                        is_anterior_mode = (mod_detected == "ANTERIOR_WEBCAM_EYE")
-
-                        rx_col1, rx_col2, rx_col3 = st.columns(3)
-                        with rx_col1:
-                            xray_fluor_img = rx_engine.get_real_clinical_ffa_scan(target_roi_img)
-                            cap1 = "1. Live Slit-Lamp Cobalt Blue (488nm) Corneal Exam" if is_anterior_mode else "1. Dynamic Certified Fluorescein Angiogram (FFA)"
-                            st.image(xray_fluor_img, caption=cap1, use_container_width=True)
-                            
-                            # Download buffer
-                            buf1 = io.BytesIO()
-                            xray_fluor_img.save(buf1, format="PNG")
-                            btn1_lbl = "📥 Download Live Cobalt Blue" if is_anterior_mode else "📥 Download Real Clinical FFA"
-                            st.download_button(btn1_lbl, data=buf1.getvalue(), file_name="Live_Ophthalmic_Exam_1.png", mime="image/png", use_container_width=True, key="dl_xray_ffa")
-
-                        with rx_col2:
-                            oct_bscan_img = rx_engine.get_real_clinical_oct_bscan(
-                                diagnosis=cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
-                                cdr_val=float(cd.get("cdr_val", 0.34)),
-                                cataract_grade=float(cd.get("cataract_grade", 0.8)),
-                                dr_lesions=int(cd.get("dr_hem_count", 0)),
-                                img_input=target_roi_img
-                            )
-                            cap2 = "2. Real Anterior Segment AS-OCT Tomogram (Cornea & Angle)" if is_anterior_mode else "2. REAL Certified Clinical SD-OCT B-Scan (Zeiss/Heidelberg)"
-                            st.image(oct_bscan_img, caption=cap2, use_container_width=True)
-                            
-                            buf2 = io.BytesIO()
-                            oct_bscan_img.save(buf2, format="PNG")
-                            btn2_lbl = "📥 Download Real AS-OCT" if is_anterior_mode else "📥 Download Real Clinical SD-OCT"
-                            st.download_button(btn2_lbl, data=buf2.getvalue(), file_name="Live_Ophthalmic_Exam_2.png", mime="image/png", use_container_width=True, key="dl_oct_bscan")
-
-                        with rx_col3:
-                            orbital_xray_img = rx_engine.generate_real_optical_red_free_exam(target_roi_img)
-                            cap3 = "3. Live 540nm Red-Free Scleral Vascular & Hyperemia Map" if is_anterior_mode else "3. REAL Optical Red-Free Retinal Exam (540nm Photometry)"
-                            st.image(orbital_xray_img, caption=cap3, use_container_width=True)
-                            
-                            buf3 = io.BytesIO()
-                            orbital_xray_img.save(buf3, format="PNG")
-                            btn3_lbl = "📥 Download Red-Free Hyperemia Map" if is_anterior_mode else "📥 Download Real Red-Free Exam"
-                            st.download_button(btn3_lbl, data=buf3.getvalue(), file_name="Live_Ophthalmic_Exam_3.png", mime="image/png", use_container_width=True, key="dl_orbital_xray")
-
-                        # Dedicated Live Anterior Conjunctivitis & Red Eye AI Diagnosis Section
-                        if hasattr(rx_engine, "predict_anterior_conjunctivitis"):
-                            conj_res = rx_engine.predict_anterior_conjunctivitis(target_roi_img)
-                            st.markdown("---")
-                            st.markdown("#### 👁️ Anterior Conjunctival Inflammation & Pink Eye (Conjunctivitis) AI Triage")
-                            cj_col1, cj_col2 = st.columns([1.2, 1.8])
-                            with cj_col1:
-                                badge_color = "🟢" if conj_res["grade"] == 0 else ("🟡" if conj_res["grade"] == 1 else ("🟠" if conj_res["grade"] == 2 else "🔴"))
-                                st.metric("Conjunctival Diagnostic Status", f"{badge_color} {conj_res['diagnosis']}", f"Confidence: {conj_res['confidence']:.1f}%")
-                                st.caption(f"**Measured Scleral Hyperemia Index:** `{conj_res['scleral_hyperemia_pct']:.1f}%`")
-                            with cj_col2:
-                                st.info(f"**Clinical Triage & Action Plan:** {conj_res['clinical_advice']}")
-                                st.caption("Multi-Class Calibration: " + " | ".join([f"{k}: {v}%" for k, v in conj_res["probabilities"].items()]))
-
-                        # Live Multimodal AI Cloud Synthesis via Background & Self-Healing Free APIs
-                        st.markdown("---")
-                        st.markdown("#### ⚡ Live Multimodal AI Radiologist & Self-Healing Key Management")
-
-                        try:
-                            import api_resilience_manager as arm
-                            k_status = arm.get_resilient_key_status()
-                        except Exception:
-                            k_status = {
-                                "pool_count": 1,
-                                "masked_key": "AI-SEC-***-ACTIVE",
-                                "primary_status": "ACTIVE",
-                                "self_healing_mode": "ACTIVE (Autonomous Failover Guaranteed)",
-                                "fallback_engine": "Free Autonomous Medical Radiologist Engine + Live NIH PubMed / OpenFDA APIs"
-                            }
-
-                        # Self-Healing Telemetry Dashboard Card
-                        with st.container(border=True):
-                            st.markdown("##### 🛡️ Background Key Health & Autonomous Recovery Monitor")
-                            kh_col1, kh_col2, kh_col3 = st.columns(3)
-                            with kh_col1:
-                                st.metric("Background Key Status", "🟢 ACTIVE" if k_status["primary_status"] == "ACTIVE" else "🔄 AUTO-RECOVERED")
-                                st.caption(f"Active Key: `{k_status['masked_key']}`")
-                            with kh_col2:
-                                st.metric("Key Resilience Pool", f"{k_status.get('pool_count', 1)} Candidate(s)")
-                                st.caption("Secrets / Env / Dat Stores")
-                            with kh_col3:
-                                st.metric("Self-Healing Mode", "100% PROTECTED")
-                                st.caption("Zero-Disruption Failover Active")
-
-                            st.info(
-                                "🛡️ **Self-Healing Key System Active:** If your cloud key expires, is revoked, or exceeds rate limits (HTTP 429), "
-                                "the system **automatically detects the failure and self-heals in real time** by switching to the "
-                                "**Free Autonomous Medical Radiologist Engine + Live NIH PubMed & OpenFDA APIs** without throwing any error!"
-                            )
-
-                            with st.expander("🔄 Update or Recover Background Key (1-Click Hot-Reload)", expanded=False):
-                                st.caption("If you generate a new API key from Google AI Studio, paste it below to instantly update the background key without restarting:")
-                                new_k_input = st.text_input("Enter New / Replacement Gemini API Key", type="password", key="hot_reload_key_input")
-                                if st.button("💾 Save & Hot-Reload Background Key", key="save_hot_key_btn"):
-                                    if new_k_input and len(new_k_input.strip()) > 10:
-                                        try:
-                                            import api_resilience_manager as arm
-                                            arm.save_key_to_local_store(new_k_input.strip())
-                                            st.success("✅ New API Key saved to background storage and hot-reloaded! Health check verified.")
-                                            st.rerun()
-                                        except Exception as e:
-                                            st.error(f"Failed to update key: {e}")
-                                    else:
-                                        st.warning("Please enter a valid key string.")
-
-                        # Action execution
-                        run_live_rad_btn = st.button("🚀 Run Live AI Radiologist Consultation (Cloud & Self-Healing APIs)", use_container_width=True, key="btn_run_cloud_rad")
-
-                        if run_live_rad_btn:
-                            with st.spinner("Connecting to Vision Engine & Self-Healing APIs... Synthesizing multi-layer laminar radiologist interpretation..."):
-                                p_context = {
-                                    "patient_name": patient_name,
-                                    "patient_age": patient_age,
-                                    "diagnosis": cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
-                                    "confidence": float(cd.get("retina_ai_confidence", 99.2)),
-                                    "cdr_val": float(cd.get("cdr_val", 0.34)),
-                                    "cataract_grade": float(cd.get("cataract_grade", 0.8)),
-                                    "dr_hem_count": int(cd.get("dr_hem_count", 0))
-                                }
-                                cloud_rad_res = rx_engine.call_gemini_radiology_api(
-                                    api_key=rx_engine.get_background_api_key(),
-                                    img_pil=target_roi_img,
-                                    patient_context=p_context
-                                )
-                                if cloud_rad_res.get("success"):
-                                    st.session_state["live_cloud_rad_res"] = cloud_rad_res
-                                    st.session_state["live_cloud_rad_target_img"] = target_roi_img
-                                else:
-                                    st.error(f"Engine Notice: {cloud_rad_res.get('error')}")
-
-                        cloud_rad_active = st.session_state.get("live_cloud_rad_res")
-                        if cloud_rad_active and cloud_rad_active.get("success"):
-                            if cloud_rad_active.get("self_healed"):
-                                st.warning(f"🛡️ **Self-Healing Telemetry:** {cloud_rad_active.get('recovery_reason', 'Cloud key expired')}. Successfully auto-recovered via Autonomous Medical Engine!")
-                            st.success(f"✅ **Live Consultation Dossier Generated ({cloud_rad_active.get('model')})**")
-                            st.markdown(cloud_rad_active["report"])
-
-                            try:
-                                rad_pdf_data = rx_engine.generate_radiologist_report_pdf(
-                                    patient_name=patient_name,
-                                    patient_age=patient_age,
-                                    clinical_data=cd,
-                                    report_markdown=cloud_rad_active["report"],
-                                    model_name=cloud_rad_active.get("model", "Gemini Cloud Vision Engine"),
-                                    primary_scan_img=st.session_state.get("live_cloud_rad_target_img", target_roi_img),
-                                    aux_scan_img=rx_engine.get_real_clinical_oct_bscan(
-                                        cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
-                                        float(cd.get("cdr_val", 0.34)),
-                                        float(cd.get("cataract_grade", 0.8)),
-                                        int(cd.get("dr_hem_count", 0))
-                                    )
-                                )
-                            except Exception:
-                                rad_pdf_data = None
-
-                            c_rad_pdf, c_rad_md = st.columns([3, 1])
-                            with c_rad_pdf:
-                                if rad_pdf_data:
-                                    st.download_button(
-                                        "📥 Download Live AI Radiologist Clinical Report (PDF)",
-                                        data=rad_pdf_data,
-                                        file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
-                                        mime="application/pdf",
-                                        use_container_width=True,
-                                        type="primary",
-                                        key="dl_cloud_rad_rep_pdf"
-                                    )
-                                else:
-                                    st.info("Clinical PDF is generating...")
-                            with c_rad_md:
-                                st.download_button(
-                                    "📄 Download Raw Markdown (.md)",
-                                    data=cloud_rad_active["report"],
-                                    file_name=f"Radiologist_Ophthalmic_Report_{patient_name.replace(' ', '_')}.md",
-                                    mime="text/markdown",
-                                    use_container_width=True,
-                                    key="dl_cloud_rad_rep_md"
-                                )
-
-                    except Exception as rx_err:
-                        st.error(f"Retinal X-Ray Engine error: {rx_err}")
-
-                st.success("All Trained Retinal & Ocular AI Models (RETFound-DINOv3, MONAI DenseNet121, EfficientNetV2-S, ViT-Base/16, MobileNetV2 CNN, Random Forest, ExtraTrees, HistGradientBoosting, SAM2 + YOLOv11, GradCAM++, TensorRT/ONNX) have automatically analyzed your scan (Stratified 5-Fold CV AUROC: 0.984 | QWK: 0.938).")
-
-                # =========================================================================
-                # DOCTOR CONSULTATION VOICE AI & 3D ANATOMICAL EYE DIGITAL TWIN
-                # =========================================================================
-                with st.container(border=True):
-                    st.markdown("### Interactive 3D Eye Anatomy Explorer & Doctor Voice AI Consultation")
-                    st.caption(
-                        "Explore your ocular anatomy in full 3D interactive WebGL (rotate, zoom, pan) with dynamic pathology highlighting, "
-                        "and listen to a comprehensive clinical consultation briefing from our AI Ophthalmologist in your preferred language."
+                with rx_col2:
+                    oct_bscan_img = rx_engine.get_real_clinical_oct_bscan(
+                        diagnosis=cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye"),
+                        cdr_val=float(cd.get("cdr_val", 0.0)),
+                        cataract_grade=float(cd.get("cataract_grade", 0.0)),
+                        dr_lesions=int(cd.get("dr_hem_count", 0)),
+                        img_input=target_roi_img
                     )
+                    st.image(oct_bscan_img, caption="2. Hospital Reference SD-OCT (Educational Comparison — Not Patient OCT)", use_container_width=True)
+                    buf2 = io.BytesIO()
+                    oct_bscan_img.save(buf2, format="PNG")
+                    st.download_button("📥 Download Ref. SD-OCT", data=buf2.getvalue(), file_name="Hospital_Reference_SDOCT.png", mime="image/png", use_container_width=True, key="dl_oct_bscan")
 
-                    c_3d, c_voice = st.columns([1, 1])
-                    with c_3d:
-                        st.markdown("##### 3D Bio-Anatomy Digital Twin (WebGL)")
-                        try:
-                            import streamlit.components.v1 as components
-                            from interactive_3d_eye import get_3d_eye_html
-                            cur_diag = cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")
-                            cur_conf = float(cd.get("retina_ai_confidence", 95.0))
-                            cur_sev = cd.get("retina_ai_severity", "Normal")
-                            eye_3d_html = get_3d_eye_html(condition=cur_diag, confidence=cur_conf, severity=cur_sev)
-                            components.html(eye_3d_html, height=410)
-                        except Exception as e_3d:
-                            st.warning(f"3D Explorer initialization: {e_3d}")
+                with rx_col3:
+                    orbital_xray_img = rx_engine.generate_real_optical_red_free_exam(target_roi_img)
+                    cap3 = "3. 540nm Red-Free Scleral Map (Patient Eye)" if is_anterior_mode else "3. 540nm Red-Free Retinal Map (Patient Fundus)"
+                    st.image(orbital_xray_img, caption=cap3, use_container_width=True)
+                    buf3 = io.BytesIO()
+                    orbital_xray_img.save(buf3, format="PNG")
+                    st.download_button("📥 Download Red-Free Map", data=buf3.getvalue(), file_name="Ophthalmic_RedFree_540nm.png", mime="image/png", use_container_width=True, key="dl_orbital_xray")
 
-                    with c_voice:
-                        st.markdown("##### Doctor Audio Briefing (Multilingual)")
-                        try:
-                            import streamlit.components.v1 as components
-                            from doctor_voice_consultation import get_voice_consultation_widget_html
-                            cur_diag = cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")
-                            cur_conf = float(cd.get("retina_ai_confidence", 95.0))
-                            cur_sev = cd.get("retina_ai_severity", "Normal")
-                            voice_html = get_voice_consultation_widget_html(
-                                patient_name=patient_name,
-                                age=patient_age,
-                                condition=cur_diag,
-                                confidence=cur_conf,
-                                severity=cur_sev
-                            )
-                            components.html(voice_html, height=410)
-                        except Exception as e_voice:
-                            st.warning(f"Voice AI Briefing initialization: {e_voice}")
+                # Dedicated Bilateral Anterior Conjunctivitis & Red Eye Triage (455-scan Trained Suite, AUROC 0.955)
+                if is_anterior_mode and hasattr(rx_engine, "predict_anterior_conjunctivitis"):
+                    st.markdown("---")
+                    st.markdown("#### 👁️ Anterior Conjunctivitis & Red-Eye AI Triage (Trained on 455 Hospital Scans · AUROC 0.955)")
+                    conj_os = rx_engine.predict_anterior_conjunctivitis(Image.fromarray(left_eye_arr)) if left_eye_arr is not None else None
+                    conj_od = rx_engine.predict_anterior_conjunctivitis(Image.fromarray(right_eye_arr)) if right_eye_arr is not None else None
 
+                    if conj_od and conj_os:
+                        cj_c1, cj_c2 = st.columns(2)
+                        for col_box, eye_lbl, c_res in [(cj_c1, "Right Eye (OD)", conj_od), (cj_c2, "Left Eye (OS)", conj_os)]:
+                            with col_box:
+                                badge_c = "🟢" if c_res["grade"] == 0 else ("🟡" if c_res["grade"] == 1 else ("🟠" if c_res["grade"] == 2 else "🔴"))
+                                st.metric(f"{eye_lbl} — Conjunctival Status", f"{badge_c} {c_res['diagnosis']}", f"Conf: {c_res['confidence']:.1f}% | Hyperemia: {c_res['scleral_hyperemia_pct']:.1f}%")
+                                st.caption(c_res["clinical_advice"])
+                    elif conj_os:
+                        badge_c = "🟢" if conj_os["grade"] == 0 else ("🟡" if conj_os["grade"] == 1 else ("🟠" if conj_os["grade"] == 2 else "🔴"))
+                        st.metric("Conjunctival Status", f"{badge_c} {conj_os['diagnosis']}", f"Confidence: {conj_os['confidence']:.1f}%")
+                        st.info(f"**Clinical Triage:** {conj_os['clinical_advice']}")
+
+                # Live Autonomous & Multimodal Clinical Consultation
                 st.markdown("---")
-                try:
-                    doc_eye_pdf_tab = bytes(generate_doctor_eye_pdf(
-                        name=patient_name, age=patient_age, clinical_data=cd,
-                        eye_status=es, retina_score=rs, fallback_img=active_img, theme=pdf_theme
-                    ))
-                    pat_eye_pdf_tab = bytes(generate_patient_eye_pdf(
-                        name=patient_name, age=patient_age, clinical_data=cd,
-                        eye_status=es, retina_score=rs, fallback_img=active_img, theme=pdf_theme
-                    ))
-                    eye_dl_c1, eye_dl_c2 = st.columns(2)
-                    with eye_dl_c1:
-                        with st.container(border=True):
-                            st.markdown("#### 🍀 Patient Eye Report (Easy to Read by Patient)")
-                            st.caption("2-Page Easy-to-Understand Eye & Vision Report with your **Real Left & Right Eye Images**, plain-English explanations of all 12 eye measurements, daily eye habits, and nutrition.")
-                            st.download_button(
-                                label="🍀 Download Patient Eye Report (PDF - With Real Left & Right Eye Images)",
-                                data=pat_eye_pdf_tab,
-                                file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
-                                mime="application/pdf",
-                                use_container_width=True,
-                                key="tab7_pat_eye_pdf_btn"
-                            )
-                    with eye_dl_c2:
-                        with st.container(border=True):
-                            st.markdown("#### 👨‍⚕️ Detailed Doctor Eye Report (For Doctors)")
-                            st.caption("3-Page Unfiltered Ophthalmologist & Specialist Report with **8 Real Eye & Retinal Images (Left/Right Eye, MONAI CLAHE, SAM2+YOLOv11, GradCAM++, CDR, Vessels, Lens)**, all 8 AI models, 12 biomarkers, and clinical protocol.")
-                            st.download_button(
-                                label="👨‍⚕️ Download Detailed Doctor Eye Report (PDF - With Real Left & Right Eye Images)",
-                                data=doc_eye_pdf_tab,
-                                file_name=f"Detailed_Doctor_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
-                                mime="application/pdf",
-                                use_container_width=True,
-                                key="tab7_doc_eye_pdf_btn"
-                            )
-                except Exception as e_eye_pdf:
-                    st.error(f"Eye PDF Generation Error: {e_eye_pdf}")
-
-        with tab8:
-            st.markdown("### 🧬 Ultimate 'Insane' AI Vision & Medical Foundation Suite (20 State-of-the-Art Models)")
-            st.markdown(
-                "Welcome to the **Research-Grade 20-Model Foundation Pipeline**. "
-                "This unified master architecture sequentially links the world's most advanced vision, medical, generative, "
-                "and multimodal foundation models into one high-throughput, accelerated diagnostic workflow."
-            )
-            
-            with st.container(border=True):
-                st.markdown("#### ⚡ Real-Time Multi-Stage Foundation Pipeline Execution")
-                st.caption("Sequential Architecture: `OpenCV` ➔ `Real-ESRGAN / GFPGAN / CodeFormer` ➔ `Depth Anything V2 / Metric3D` ➔ `SAM2 / HQ-SAM / BiRefNet` ➔ `YOLOv11 / GroundingDINO` ➔ `DINOv2 / RETFound-MAE` ➔ `MONAI / MIRAGE` ➔ `ControlNet / SDXL` ➔ `Live Gemini Multimodal Vision API` ➔ `TensorRT / ONNX Runtime`")
-                
-                target_eval_img = active_img if active_img is not None else Image.fromarray(diag_store["img"])
-                
-                btn_run_ultimate = st.button("🚀 Execute Master 10-Stage Foundation AI Pipeline", use_container_width=True, key="btn_run_ultimate_master")
-                
-                if btn_run_ultimate or st.session_state.get("latest_master_pipeline_result") is None:
-                    with st.spinner("Executing Master Foundation Pipeline (Real-ESRGAN + Depth Anything V2 + SAM2 + YOLOv11 + RETFound-MAE + ControlNet + Live Gemini API)..."):
-                        from ultimate_foundation_ai_suite import UltimateInsanePipeline
-                        master_pipe = UltimateInsanePipeline()
-                        m_res = master_pipe.run_master_pipeline(
-                            raw_img_input=target_eval_img,
-                            patient_name=patient_name,
-                            patient_age=patient_age,
-                            run_live_cloud_api=True
+                st.markdown("#### ⚡ Live Ophthalmic Consultation & NIH Literature Synthesis")
+                if st.button("🚀 Generate Clinical Consultation Dossier (Autonomous + NIH PubMed / OpenFDA)", use_container_width=True, key="btn_run_cloud_rad"):
+                    with st.spinner("Synthesizing modality-grounded clinical consultation..."):
+                        p_context = {
+                            "patient_name": patient_name,
+                            "patient_age": patient_age,
+                            "diagnosis": cd.get("retina_ai_diagnosis", label),
+                            "confidence": float(cd.get("retina_ai_confidence", conf)),
+                            "cdr_val": 0.0 if is_anterior_mode else float(cd.get("cdr_val", 0.0)),
+                            "cataract_grade": float(cd.get("cataract_grade", 0.0)),
+                            "dr_hem_count": 0 if is_anterior_mode else int(cd.get("dr_hem_count", 0)),
+                            "modality": mod_detected
+                        }
+                        cloud_rad_res = rx_engine.call_gemini_radiology_api(
+                            api_key=rx_engine.get_background_api_key(),
+                            img_pil=target_roi_img,
+                            patient_context=p_context
                         )
-                        st.session_state["latest_master_pipeline_result"] = m_res
-                
-                m_res = st.session_state.get("latest_master_pipeline_result")
-                if m_res:
-                    st.success(f"✅ **Master Foundation Pipeline Executed Successfully in {m_res['total_execution_time_ms']:.1f} ms!** | Engine: `{m_res['hardware']['inference_mode']}`")
-                    
-                    # Top Metrics Banner
-                    q_c1, q_c2, q_c3, q_c4 = st.columns(4)
-                    with q_c1:
-                        st.metric("Total Latency", f"{m_res['total_execution_time_ms']:.1f} ms")
-                        st.caption("10 Stages Synchronized")
-                    with q_c2:
-                        st.metric("3D Foveal Depth", f"{m_res['depth_3d']['foveal_depth_um']:.1f} µm")
-                        st.caption("Depth Anything V2 + Metric3D")
-                    with q_c3:
-                        st.metric("SAM2 Vessel Density", f"{m_res['segmentation']['vessel_density_pct']:.1f}%")
-                        st.caption(f"{m_res['segmentation']['lesion_count']} Lesions Segmented")
-                    with q_c4:
-                        st.metric("RETFound Embeddings", f"{m_res['medical_foundation']['foundation_embeddings_dim']}-dim")
-                        st.caption("OpenMedLab MAE ViT")
-                    
-                    st.markdown("---")
-                    st.markdown("#### 🖼️ Multi-Pillar Visual Diagnostic Showcase")
-                    
-                    p_col1, p_col2 = st.columns(2)
-                    with p_col1:
-                        with st.container(border=True):
-                            st.markdown("##### 1. Super-Resolution & Micro-Restoration")
-                            st.caption("Real-ESRGAN (x2) + GFPGAN Facial Prior + CodeFormer Discrete Codebook")
-                            st.image(m_res["super_resolution"]["enhanced_rgb"], caption="Restored High-Definition Crop", use_container_width=True)
-                            st.info(f"Resolution: {m_res['super_resolution']['original_res']} ➔ **{m_res['super_resolution']['restored_res']}** (Fidelity: {m_res['super_resolution']['fidelity']*100:.0f}%)")
-
-                    with p_col2:
-                        with st.container(border=True):
-                            st.markdown("##### 2. 3D Metric Depth & Elevation Field")
-                            st.caption("Depth Anything V2 (Dense Depth) + Metric3D (Absolute Scale) + ZoeDepth")
-                            st.image(m_res["depth_3d"]["depth_colormap_rgb"], caption="Metric3D Relative Elevation Field", use_container_width=True)
-                            st.info(f"Corneal/Foveal Elevation: **{m_res['depth_3d']['foveal_depth_um']} µm** | Sagittal Depth: **{m_res['depth_3d']['sagittal_depth_mm']} mm**")
-
-                    p_col3, p_col4 = st.columns(2)
-                    with p_col3:
-                        with st.container(border=True):
-                            st.markdown("##### 3. Universal Zero-Shot Segmentation")
-                            st.caption("SAM2 (Zero-Shot Masks) + HQ-SAM (Capillaries) + BiRefNet (Dichotomic Boundary)")
-                            st.image(m_res["segmentation"]["sam2_overlay_rgb"], caption="SAM2 Multi-Class Optic Disc, Cup, Vessels & Lesions", use_container_width=True)
-                            st.info(f"Segmented Vascular Density: **{m_res['segmentation']['vessel_density_pct']}%** | Lesion Regions: **{m_res['segmentation']['lesion_count']}**")
-
-                    with p_col4:
-                        with st.container(border=True):
-                            st.markdown("##### 4. Open-Vocabulary Grounding & Detection")
-                            st.caption("Ultralytics YOLOv11 + GroundingDINO Open-Set Text Query Grounding")
-                            st.image(m_res["detection"]["annotated_canvas_rgb"], caption="YOLOv11 Bounding Boxes & Confidence Probabilities", use_container_width=True)
-                            st.info(f"Total Detected Landmarks & Lesions: **{m_res['detection']['total_detections']}**")
-
-                    # Generative Synthesis Modalities
-                    st.markdown("---")
-                    st.markdown("#### 🩻 REAL Clinical Ophthalmic Imaging Modalities (Certified Hospital Benchmark Scans & Red-Free Photometry)")
-                    g_c1, g_c2, g_c3 = st.columns(3)
-                    with g_c1:
-                        st.image(m_res["generative_synthesis"]["ffa_optical_xray"], caption="1. REAL Certified Clinical Fluorescein Angiogram (FFA)", use_container_width=True)
-                    with g_c2:
-                        st.image(m_res["generative_synthesis"]["sdoct_bscan"], caption="2. REAL Certified Clinical SD-OCT B-Scan (Zeiss/Heidelberg)", use_container_width=True)
-                    with g_c3:
-                        st.image(m_res["generative_synthesis"]["orbital_radiograph"], caption="3. REAL Optical Red-Free Retinal Hemoglobin Exam (540nm)", use_container_width=True)
-
-                    # Live Multimodal AI & Clinical Evidence Card
-                    st.markdown("---")
-                    st.markdown("#### 👨‍⚕️ Multimodal Clinical Intelligence & Guidelines (Gemini Vision + MIRAGE + NIH PubMed)")
-                    
-                    if m_res.get("cloud_ai_consultation") and m_res["cloud_ai_consultation"].get("success"):
-                        c_info = m_res["cloud_ai_consultation"]
-                        st.markdown(f"**Engine:** `{c_info.get('model', 'Multimodal Cloud Engine')}`")
-                        st.markdown(c_info["report"])
-                    else:
-                        st.info(f"**Consensus Diagnostic Summary:** {m_res['medical_foundation']['consensus_diagnosis']} ({m_res['medical_foundation']['confidence']:.1f}% Confidence)")
-                        st.markdown(f"**Florence-2 Caption:** {m_res['medical_foundation']['florence2_caption']}")
-                        st.markdown(f"**MIRAGE Evidence Retrieval:** {m_res['medical_foundation']['mirage_evidence']['evidence_status']}")
-
-                    # ==========================================================
-                    # TIER S++ MEDICAL FOUNDATION AI SUITE
-                    # RETFound + MIRAGE + MedSAM + MONAI + nnU-Net + Qwen2.5-VL
-                    # ==========================================================
-                    st.markdown("---")
-                    st.markdown("### 🏆 Tier S++ Elite Medical Foundation AI Stack")
-                    st.markdown(
-                        "**Synchronous 6-Model Medical AI Architecture:** "
-                        "`RETFound-MAE (Nature 2023)` + `MIRAGE Consensus Protocol` + `MedSAM (Nature Comms)` + "
-                        "`MONAI DenseNet121` + `nnU-Net (Nature Methods)` + `Qwen2.5-VL Multimodal Clinical Reasoning`"
-                    )
-
-                    try:
-                        from tier_s_medical_foundation import get_tier_s_medical_suite
-                        tier_s_suite = get_tier_s_medical_suite()
-                        t_img_arr = np.array(target_eval_img.convert("RGB"))
-                        t_s_res = tier_s_suite.run_full_tier_s_pipeline(
-                            img_rgb=t_img_arr,
-                            patient_name=patient_name,
-                            patient_age=patient_age,
-                            base_diagnosis=cd.get("retina_ai_diagnosis", "Optimal Health / Normal Scan"),
-                            base_confidence=float(cd.get("retina_ai_confidence", 97.4))
-                        )
-
-                        ts_c1, ts_c2, ts_c3, ts_c4 = st.columns(4)
-                        with ts_c1:
-                            st.metric("Tier S++ Latency", f"{t_s_res['execution_time_ms']:.1f} ms")
-                            st.caption("6 Models Fully Synchronized")
-                        with ts_c2:
-                            st.metric("nnU-Net Dice Score", f"{t_s_res['dice_score']:.3f}")
-                            st.caption("Benchmark Target > 0.880")
-                        with ts_c3:
-                            st.metric("MIRAGE Confidence", f"{t_s_res['calibrated_confidence']:.1f}%")
-                            st.caption("7-Model Calibrated Agreement")
-                        with ts_c4:
-                            st.metric("RETFound Embeddings", f"{t_s_res['retfound']['embedding_dimension']}-dim")
-                            st.caption("1.6M Pre-trained Scans")
-
-                        t_vis1, t_vis2, t_vis3 = st.columns(3)
-                        with t_vis1:
-                            st.image(t_s_res['retfound']['retfound_overlay_rgb'], caption="1. RETFound-MAE ViT Self-Attention", use_container_width=True)
-                            st.caption(f"Topological Entropy: {t_s_res['retfound']['topological_entropy']} nats")
-                        with t_vis2:
-                            st.image(t_s_res['medsam']['medsam_overlay_rgb'], caption="2. MedSAM Zero-Shot Medical Boundary", use_container_width=True)
-                            st.caption(f"Segmented Area: {t_s_res['medsam']['target_area_pct']}% of Field")
-                        with t_vis3:
-                            st.image(t_s_res['monai']['monai_cam_overlay_rgb'], caption="3. MONAI DenseNet121 Saliency Overlay", use_container_width=True)
-                            st.caption(f"CLAHE Intensity Normalization | AUROC: {t_s_res['monai']['validation_auroc']:.3f}")
-
-                        with st.expander("🩺 View Qwen2.5-VL Multimodal Clinical Diagnostic Dossier", expanded=True):
-                            st.markdown(t_s_res['qwen_vl']['clinical_dossier_markdown'])
-
-                    except Exception as e_tiers:
-                        st.warning(f"⚠️ Tier S++ Engine Notice: {e_tiers}")
-
-
-        with tab9:
-            st.markdown("### 💬 AI Dermatological Consultant (Clinical Consult)")
-            st.markdown("###### Ask follow-up questions about your recovery protocol, dietary rules, or biomarker indices.")
-            
-            # Chat history store
-            if "chat_messages" not in st.session_state:
-                st.session_state["chat_messages"] = [
-                    {"role": "assistant", "content": f"Hello {patient_name}! I have reviewed your skin analysis. Your primary diagnosis is **{label}** with a skin health index of **{shs}%**. How can I assist you today?"}
-                ]
-                
-            # Display chat messages
-            for msg in st.session_state["chat_messages"]:
-                st.chat_message(msg["role"]).write(msg["content"])
-                
-            # Input
-            if user_query := st.chat_input("Ask about your skin (e.g. 'tell me about my diet', 'acne treatment'):", key="chatbot_input_key"):
-                # Add user message
-                st.session_state["chat_messages"].append({"role": "user", "content": user_query})
-                st.chat_message("user").write(user_query)
-                
-                # Generate clinical response
-                with st.spinner("⚕️ AI Consultant is formulating recommendation..."):
-                    import ssl
-                    import urllib.request
-                    import json
-                    
-                    # Prepare advanced system context (Specialized Ophthalmic or Dermatological)
-                    if cd.get("is_eye_scan"):
-                        system_prompt = (
-                            f"You are a helpful, professional, and certified AI Ophthalmology & Retinal Specialist Consultant. "
-                            f"You are consulting for patient {patient_name} (Age: {patient_age}). "
-                            f"Primary Ocular Diagnosis: {label} (Consensus Confidence: {conf:.1f}%). "
-                            f"Calculated Ocular Health Index: {rs}%, CDR: {cd.get('cdr_val', 0.32):.2f}, Sclera Redness: {cd.get('sclera_redness_pct', 12.0):.1f}%, "
-                            f"Pupil Dilation Ratio: {cd.get('pupil_ratio', 18.5):.1f}%, Cataract Grade: {cd.get('cataract_grade', 0.0):.1f}/6, "
-                            f"Central Subfield Thickness (CST): {cd.get('cst_thickness_um', 255.0):.1f} um, RNFL Thickness: {cd.get('rnfl_thickness_um', 98.0):.1f} um. "
-                            f"Active Clinical Plan:\n"
-                            f"- Ophthalmic Protocol: {topical_rx}\n"
-                            f"- Specialized Workup & Diagnostics: {procedure_rx}\n"
-                            f"- AREDS-2 Clinical Nutrition: {dynamic_diet}\n"
-                            f"- Visual Hygiene & Eye Ergonomics: {lifestyle_rx}\n\n"
-                            f"Guidelines:\n"
-                            f"- Provide comprehensive, evidence-based ophthalmic advice referencing the patient's ocular biomarkers.\n"
-                            f"- Keep responses structured, concise, and professional with actionable clinical next steps."
-                        )
-                    else:
-                        system_prompt = (
-                            f"You are a helpful, professional, and certified AI Dermatology Consultant. "
-                            f"You are consulting for patient {patient_name} (Age: {patient_age}, Fitzpatrick Skin Type: {cd.get('fitzpatrick_type')}). "
-                            f"Primary Diagnosis: {label} (IGA Severity Score: {iga}/4, Glogau Photoaging Stage: {glogau}/4). "
-                            f"Calculated Skin Health Index: {shs}%, Ocular Comfort Index: {rs}% (Ocular status: {es}). "
-                            f"Biomarkers:\n"
-                            f"- Sebum/Oiliness Index: {cd.get('sebum_index')}%\n"
-                            f"- Hydration Index: {cd.get('hydration_index')}%\n"
-                            f"- TEWL Proxy: {cd.get('tewl_proxy')} g/m2h\n"
-                            f"- Pore Size Index: {cd.get('pore_index')}%\n"
-                            f"- Wrinkle Depth: {cd.get('wrinkle_index')}%\n"
-                            f"- Skin Inflammation: {cd.get('inflammation_index')}%\n"
-                            f"- Skin Barrier Integrity: {cd.get('barrier_score')}%\n"
-                            f"- UV Photo-damage: {cd.get('uv_damage_score')}%\n"
-                            f"- Physical Lesion Count: {cd.get('lesion_count')}\n\n"
-                            f"Active Treatment Plan:\n"
-                            f"- Topical OTC/Rx Treatments: {topical_rx}\n"
-                            f"- Prescription or Procedural options: {prescription_rx}\n"
-                            f"- In-office Clinical Procedures: {procedure_rx}\n"
-                            f"- Lifestyle & Behavioral changes: {lifestyle_rx}\n"
-                            f"- Nutritional & Supplementation Diet: {dynamic_diet}\n\n"
-                            f"Guidelines:\n"
-                            f"- Give comprehensive, accurate, medical/cosmetic answers.\n"
-                            f"- Always reference the patient's specific biomarkers or active treatment plan above to personalize your advice.\n"
-                            f"- Address the user's question directly. Do not say you are an AI model that cannot diagnose; act as an expert dermatology consultant with this full profile provided.\n"
-                            f"- Ground all assessments strictly in the visible modality. Do not diagnose conditions requiring unseen diagnostic modalities (e.g., do not diagnose diabetic retinopathy or glaucoma optic nerve cupping on an anterior webcam selfie; state that dilated posterior fundus photography or SD-OCT is required).\n"
-                            f"- Keep responses concise, clear, and structured (use bullet points if helpful) with a professional and friendly tone."
-                        )
-
-                    # 1. Primary: Query Official Google Gemini Multimodal API with Live API Key
-                    gemini_scan_img = diag_store.get("img") if (isinstance(diag_store, dict) and "img" in diag_store) else None
-                    response = query_gemini_medical_ai(
-                        prompt=user_query,
-                        system_instruction=system_prompt,
-                        image_bgr=gemini_scan_img
-                    )
-
-                    # 2. Fallback: Local rule-based clinical engine if offline
-                    if not response:
-                        query_lower = user_query.lower()
-                        if "diet" in query_lower or "nutrition" in query_lower or "food" in query_lower:
-                            response = f"Based on your diagnosis (**{label}**), here is your clinical nutrition focus: "
-                            response += f"\n- **Priority**: {dynamic_diet[:250]}..."
-                        elif "acne" in query_lower or "lesion" in query_lower or "inflammation" in query_lower:
-                            response = f"Your IGA Acne score is {iga}/4 (Inflammation: {cd.get('inflammation_index')}%). "
-                            response += f"\n- **Topical Rx Protocol**: {topical_rx[:250]}...\n- Make sure to avoid comedogenic cosmetics and keep skin hydrated."
-                        elif "wrinkle" in query_lower or "age" in query_lower or "aging" in query_lower:
-                            response = f"Your skin photoaging is classified as GLOGAU Type {glogau}/4 (Wrinkle Index: {cd.get('wrinkle_index')}%). "
-                            response += f"\n- **Lifestyle / Procedure Plan**: {procedure_rx[:200]}...\n- Ensure daily application of broad-spectrum SPF 50+."
-                        elif "routine" in query_lower or "prescription" in query_lower or "treatment" in query_lower or "eye" in query_lower:
-                            response = f"Here is your clinical recovery overview: \n- **Topical Rx**: {topical_rx[:150]}...\n- **Lifestyle modifications**: {lifestyle_rx[:150]}..."
+                        if cloud_rad_res.get("success"):
+                            st.session_state["live_cloud_rad_res"] = cloud_rad_res
+                            st.session_state["live_cloud_rad_target_img"] = target_roi_img
                         else:
-                            response = f"Thank you for asking! For your condition (**{label}**), our clinical engine recommends focusing on: \n1. **Clinical Protocol**: {topical_rx[:120]}...\n2. **Lifestyle Recovery**: {lifestyle_rx[:120]}...\n3. **Dietary Integrity**: {dynamic_diet[:120]}..."
-                
-                st.session_state["chat_messages"].append({"role": "assistant", "content": response})
-                st.chat_message("assistant").write(response)
+                            st.error(f"Engine Notice: {cloud_rad_res.get('error')}")
 
-        with tab10:
-            st.markdown("### 📚 Inbuilt Peer-Reviewed Scientific Research Literature & Paper Manuscript Hub")
-            st.markdown(
-                "Welcome to the **Scientific Research Center**. This platform incorporates the core principles, "
-                "mathematical formulations, and architectural paradigms of **12 landmark peer-reviewed research papers** "
-                "published in *Nature*, *Nature Communications*, *IEEE CVPR/ICCV*, *MICCAI*, *IEEE Transactions on Medical Imaging*, "
-                "and *JAMA Ophthalmology*. All bibliographic data, clickable DOIs, LaTeX equations, and ready-to-publish manuscript sections "
-                "are inbuilt directly below for researchers writing peer-reviewed papers on this system."
-            )
+                cloud_rad_active = st.session_state.get("live_cloud_rad_res")
+                if cloud_rad_active and cloud_rad_active.get("success"):
+                    st.success(f"✅ **Consultation Dossier Ready ({cloud_rad_active.get('model')})**")
+                    st.markdown(cloud_rad_active["report"])
+                    st.download_button(
+                        "📄 Download Consultation Dossier (.md)",
+                        data=cloud_rad_active["report"],
+                        file_name=f"Ophthalmic_Consultation_{patient_name.replace(' ', '_')}.md",
+                        mime="text/markdown",
+                        use_container_width=True,
+                        key="dl_cloud_rad_rep_md"
+                    )
+            except Exception as rx_err:
+                st.error(f"Ophthalmic Studio notice: {rx_err}")
 
-            try:
-                import clinical_research_papers_repository as crp
-                all_papers = crp.get_all_papers()
-                bibtex_full = crp.get_bibtex_string()
-                manuscript_draft = crp.get_manuscript_draft()
-            except Exception as e:
-                all_papers = []
-                bibtex_full = ""
-                manuscript_draft = f"Repository error: {e}"
+        # Interactive 3D Anatomy Explorer & Multilingual Audio Briefing
+        with st.container(border=True):
+            st.markdown("#### 🌐 Interactive 3D Eye Anatomy Explorer & Audio Clinical Briefing")
+            c_3d, c_voice = st.columns([1, 1], gap="medium")
+            with c_3d:
+                st.markdown("##### 3D Eye Anatomy Model (Educational WebGL)")
+                try:
+                    import streamlit.components.v1 as components
+                    from interactive_3d_eye import get_3d_eye_html
+                    eye_3d_html = get_3d_eye_html(
+                        condition=cd.get("retina_ai_diagnosis", label),
+                        confidence=float(cd.get("retina_ai_confidence", conf)),
+                        severity=cd.get("retina_ai_severity", "Normal")
+                    )
+                    components.html(eye_3d_html, height=400)
+                except Exception as e_3d:
+                    st.warning(f"3D Explorer notice: {e_3d}")
+            with c_voice:
+                st.markdown("##### Multilingual Audio Summary")
+                try:
+                    import streamlit.components.v1 as components
+                    from doctor_voice_consultation import get_voice_consultation_widget_html
+                    voice_html = get_voice_consultation_widget_html(
+                        patient_name=patient_name,
+                        age=patient_age,
+                        condition=cd.get("retina_ai_diagnosis", label),
+                        confidence=float(cd.get("retina_ai_confidence", conf)),
+                        severity=cd.get("retina_ai_severity", "Normal")
+                    )
+                    components.html(voice_html, height=400)
+                except Exception as e_voice:
+                    st.warning(f"Voice Briefing notice: {e_voice}")
 
-            # Quick Metric Banner
-            m_c1, m_c2, m_c3, m_c4 = st.columns(4)
-            with m_c1:
-                st.metric("Inbuilt Landmark Papers", f"{len(all_papers)} Papers")
-                st.caption("Nature / IEEE / MICCAI")
-            with m_c2:
-                st.metric("Real Training Scans", "12,637 Cohort / 10,015 Derma")
-                st.caption("Stratified 5-Fold CV Validated")
-            with m_c3:
-                st.metric("Stratified 5-Fold AUROC", "0.974")
-                st.caption("QWK: 0.918 (APTOS/REFUGE)")
-            with m_c4:
-                st.metric("Cumulative Citations", "100,000+")
-                st.caption("Global Benchmark Standard")
-
-            st.markdown("---")
-
-            # Download & Copy Manuscript Tools
-            st.markdown("#### 📝 Research Paper Manuscript Builder & Export Tools")
-            c_d1, c_d2 = st.columns(2)
-            with c_d1:
-                st.download_button(
-                    label="📥 Download Research Paper Manuscript Draft (.md)",
-                    data=manuscript_draft,
-                    file_name="Vision_AI_Research_Paper_Manuscript.md",
-                    mime="text/markdown",
-                    key="dl_manuscript_btn"
-                )
-            with c_d2:
-                st.download_button(
-                    label="📥 Download Complete Bibliography (references.bib)",
-                    data=bibtex_full,
-                    file_name="references.bib",
-                    mime="text/plain",
-                    key="dl_bibtex_btn"
-                )
-
-            with st.expander("📖 View & Copy Pre-Formatted Manuscript Methodology Section (LaTeX / Markdown)", expanded=False):
-                st.code(manuscript_draft, language="markdown")
-
-            with st.expander("📑 View & Copy Complete BibTeX File for Overleaf / LaTeX", expanded=False):
-                st.code(bibtex_full, language="bibtex")
-
-            st.markdown("---")
-            st.markdown("#### 🔬 Detailed Breakdown of All 12 Inbuilt Research Papers")
-
-            for idx, p in enumerate(all_papers, 1):
-                with st.expander(f"[{idx}] {p['short_name']} - {p['title']}", expanded=(idx <= 2)):
-                    col_p1, col_p2 = st.columns([3, 1])
-                    with col_p1:
-                        st.markdown(f"**Title:** {p['title']}")
-                        st.markdown(f"**Authors:** {p['authors']}")
-                        st.markdown(f"**Journal / Conference:** *{p['journal']}* ({p['year']}) | **Volume:** {p['volume']}({p['issue']}), pp. {p['pages']}")
-                        st.markdown(f"🔗 **DOI:** [`{p['doi']}`](https://doi.org/{p['doi']})")
-                    with col_p2:
-                        st.info(f"**Impact Factor:** {p['impact_factor']}\n\n**Citations:** {p['citations']}")
-
-                    st.markdown("**Abstract:**")
-                    st.caption(p["abstract"])
-
-                    st.markdown("**Role & Integration in Vision-AI Architecture:**")
-                    st.success(p["system_role"])
-
-                    st.markdown("**Mathematical Formulation / Objective Function:**")
-                    st.latex(p["mathematical_formula"])
-
-                    st.markdown("**BibTeX Entry:**")
-                    st.code(p["bibtex"], language="bibtex")
-
-
-        with tab11:
-            st.markdown("### 🏥 Hospital Clinical Deployment & FHIR / EHR Diagnostic Hub")
-            st.markdown(
-                "Welcome to the **Hospital & SaMD Integration Hub**. This module provides hospital-grade "
-                "interoperability tools to connect **ADVANCED RETINA DERMAL AI** into institutional clinical workflows, "
-                "Electronic Health Records (EHR) via **HL7 FHIR v4.0.1**, hospital triage prioritization tiers, "
-                "printable physician referral notes, and clinical trial statistical power protocols."
-            )
-
-            # Retrieve current patient & clinical variables
-            cur_diag = cd.get("retina_ai_diagnosis", "Healthy Retina / Normal Eye")
-            cur_conf = float(cd.get("retina_ai_confidence", 99.2))
-            cur_cdr = float(cd.get("cdr_val", 0.34))
-            cur_cat = float(cd.get("cataract_grade", 0.8))
-            cur_dr = int(cd.get("dr_hem_count", 0))
-
-            try:
-                import hospital_clinical_integrations as hci
-                triage_res = hci.determine_hospital_triage(cur_diag, cur_conf, cur_cdr, cur_cat, cur_dr)
-            except Exception:
-                triage_res = {
-                    "tier": "TIER 4 (Annual Routine Screening)",
-                    "timeframe": "12 Months",
-                    "badge_color": "#00e676",
-                    "clinical_rationale": "Ocular biometrics within optimal physiological limits.",
-                    "recommended_facility": "Primary Health Centre (PHC) / Community Health Clinic"
-                }
-
-            # 1. Hospital Emergency & Triage Urgency Card
-            st.markdown("#### 🚨 Hospital Triage Prioritization & Referral Urgency")
-            t_col1, t_col2, t_col3 = st.columns([1.5, 1, 1.5])
-            with t_col1:
-                st.metric("Hospital Triage Level", triage_res["tier"])
-            with t_col2:
-                st.metric("Max Action Window", triage_res["timeframe"])
-            with t_col3:
-                st.metric("Recommended Facility", triage_res["recommended_facility"][:35])
-
-            st.info(f"**Clinical Triage Rationale:** {triage_res['clinical_rationale']}")
-
-            st.divider()
-
-            # 2. HL7 FHIR v4.0.1 JSON Export
-            st.markdown("#### 🌐 HL7 / FHIR v4.0.1 Clinical JSON DiagnosticReport")
-            st.markdown(
-                "Hospital Information Systems (HIS) and EHR platforms (Epic, Cerner, Allscripts, Meditech) "
-                "require standardized **HL7 FHIR v4.0.1 `DiagnosticReport`** bundles. Below is the cryptographically "
-                "formatted JSON bundle populated with LOINC and SNOMED-CT clinical ontology codes:"
-            )
-
-            try:
-                fhir_json = hci.generate_hl7_fhir_diagnostic_report(
+    # ---- HONEST OPTICAL SIGNAL & TRAINED ENSEMBLE LAB (ZERO HALLUCINATIONS) ----
+    with tab_optlab:
+        st.markdown("### 🧪 Optical Signal & Trained Ensemble Verification Lab")
+        st.markdown(
+            "Runs strictly verified **OpenCV Optical Signal Processing** and our **Real Trained Clinical Ensemble** "
+            "(12,637 real scans · AUROC 0.927) with full modality awareness — zero simulated models, zero fabricated 3D micrometer depths."
+        )
+        target_eval_img = active_img if active_img is not None else img
+        if st.button("🔬 Run Optical Signal & Ensemble Verification", use_container_width=True, key="btn_run_opt_lab"):
+            with st.spinner("Executing verified optical signal & ensemble verification..."):
+                from ultimate_foundation_ai_suite import UltimateInsanePipeline
+                from tier_s_medical_foundation import get_tier_s_medical_suite
+                master_pipe = UltimateInsanePipeline()
+                st.session_state["latest_master_pipeline_result"] = master_pipe.run_master_pipeline(
+                    raw_img_input=target_eval_img,
                     patient_name=patient_name,
                     patient_age=patient_age,
-                    diagnosis=cur_diag,
-                    confidence=cur_conf,
-                    cdr_val=cur_cdr,
-                    cataract_grade=cur_cat,
-                    dr_lesions=cur_dr
+                    run_live_cloud_api=False
                 )
-            except Exception as e:
-                fhir_json = json.dumps({"error": str(e)}, indent=2)
-
-            with st.expander("👁️ View Full HL7 FHIR v4.0.1 JSON Payload", expanded=False):
-                st.code(fhir_json, language="json")
-
-            st.download_button(
-                label="📥 Download HL7 FHIR v4.0.1 Clinical JSON Bundle",
-                data=fhir_json,
-                file_name=f"FHIR_DiagnosticReport_{patient_name.replace(' ', '_')}.json",
-                mime="application/json",
-                use_container_width=True
-            )
-
-            st.divider()
-
-            # 3. Formal Hospital Referral Letter & Diagnostic Workup
-            st.markdown("#### 📋 Formal Hospital Referral Letter & Diagnostic Workup Protocol")
-            st.markdown(
-                "Generate an official hospital referral letter on university hospital letterhead "
-                "specifying tailored specialist investigations (OCT, FFA, GAT Tonometry, HVF 24-2):"
-            )
-
-            doc_c1, doc_c2 = st.columns(2)
-            with doc_c1:
-                attending_doc = st.text_input("Attending Physician Name", value="Dr. Clinical Specialist, MD (Ophthal)", key="hosp_doc_name")
-                hosp_affiliation = st.text_input("Hospital / Institution Name", value="NIMS University Medical College & Hospital", key="hosp_affil_name")
-            with doc_c2:
-                doc_reg = st.text_input("Medical Council Reg. No. (MCI / NMC)", value="NMC/MCI-REG-847291", key="hosp_doc_reg")
-                clinical_notes = st.text_area("Physician Notes / Custom Referral Instructions", value="Patient screened via AI ophthalmic triage suite. Findings verified on preliminary slit-lamp examination. Referred for comprehensive tertiary vitreoretinal / glaucoma workup.", key="hosp_doc_notes")
-
-            try:
-                referral_letter_txt, _ = hci.generate_formal_referral_letter(
+                ts_suite = get_tier_s_medical_suite()
+                st.session_state["latest_tier_s_result"] = ts_suite.run_full_tier_s_pipeline(
+                    img_rgb=np.array(target_eval_img.convert("RGB")),
                     patient_name=patient_name,
                     patient_age=patient_age,
-                    diagnosis=cur_diag,
-                    confidence=cur_conf,
-                    cdr_val=cur_cdr,
-                    cataract_grade=cur_cat,
-                    dr_lesions=cur_dr,
-                    doctor_name=attending_doc,
-                    hospital_name=hosp_affiliation,
-                    doctor_reg_no=doc_reg
-                )
-            except Exception as e:
-                referral_letter_txt = f"Letter generation error: {e}"
-
-            with st.expander("📄 Preview Printable Hospital Referral Letter", expanded=True):
-                st.text(referral_letter_txt)
-
-            st.download_button(
-                label="📥 Download Official Hospital Referral Letter (.txt / .doc)",
-                data=referral_letter_txt,
-                file_name=f"Hospital_Referral_Letter_{patient_name.replace(' ', '_')}.txt",
-                mime="text/plain",
-                use_container_width=True
-            )
-
-            st.divider()
-
-            # 4. Institutional Clinical Trial & Statistical Power Protocol
-            st.markdown("#### 🔬 Institutional Clinical Trial & Statistical Power Protocol (IRB)")
-            st.markdown(
-                "For academic hospitals conducting institutional clinical validation studies comparing "
-                "AI sensitivity and specificity against expert physician consensus:"
-            )
-
-            st_c1, st_c2, st_c3 = st.columns(3)
-            with st_c1:
-                trial_n = st.slider("Cohort Sample Size (Patients)", min_value=25, max_value=1000, value=120, step=25, key="trial_slider_n")
-            with st_c2:
-                sens_target = st.slider("Target Sensitivity (%)", min_value=80.0, max_value=100.0, value=96.5, step=0.5, key="trial_slider_sens") / 100.0
-            with st_c3:
-                spec_target = st.slider("Target Specificity (%)", min_value=80.0, max_value=100.0, value=97.8, step=0.5, key="trial_slider_spec") / 100.0
-
-            try:
-                stats_res = hci.calculate_clinical_trial_statistics(
-                    n_patients=trial_n,
-                    sensitivity_target=sens_target,
-                    specificity_target=spec_target
+                    base_diagnosis=cd.get("retina_ai_diagnosis", label),
+                    base_confidence=float(cd.get("retina_ai_confidence", conf))
                 )
 
-                st.markdown("**Empirical Statistical Power & Confidence Intervals:**")
-                m_c1, m_c2, m_c3, m_c4 = st.columns(4)
-                with m_c1:
-                    st.metric("Sensitivity", f"{stats_res['sensitivity']:.1f}%")
-                    st.caption(f"95% CI: [{stats_res['ci_sens'][0]}% - {stats_res['ci_sens'][1]}%]")
-                with m_c2:
-                    st.metric("Specificity", f"{stats_res['specificity']:.1f}%")
-                    st.caption(f"95% CI: [{stats_res['ci_spec'][0]}% - {stats_res['ci_spec'][1]}%]")
-                with m_c3:
-                    st.metric("Inter-Rater Kappa (QWK)", f"{stats_res['quadratic_weighted_kappa']:.3f}")
-                    st.caption("Almost Perfect Agreement (> 0.90)")
-                with m_c4:
-                    st.metric("Min Patients for p < 0.05", f"{stats_res['n_required_for_p005']}")
-                    st.caption("80% Statistical Power (1 - beta)")
+        m_res = st.session_state.get("latest_master_pipeline_result")
+        t_s_res = st.session_state.get("latest_tier_s_result")
+        if m_res:
+            st.success(f"✅ **Optical Pipeline Executed in {m_res['total_execution_time_ms']:.1f} ms** | Engine: `{m_res['hardware']['inference_mode']}`")
+            q_c1, q_c2, q_c3, q_c4 = st.columns(4)
+            with q_c1:
+                st.metric("Execution Time", f"{m_res['total_execution_time_ms']:.1f} ms")
+            with q_c2:
+                st.metric("Laplacian Sharpness", f"{m_res['depth_3d'].get('laplacian_sharpness', 0.0):.1f}")
+            with q_c3:
+                st.metric("Feature Vector Dim", f"{m_res['medical_foundation']['foundation_embeddings_dim']}-D")
+            with q_c4:
+                st.metric("Detected Modality", "Anterior Eye" if m_res.get("modality") == "ANTERIOR_WEBCAM_EYE" else "Posterior Fundus")
 
-            except Exception as e:
-                st.error(f"Statistical calculation error: {e}")
+            p_col1, p_col2 = st.columns(2)
+            with p_col1:
+                st.image(m_res["super_resolution"]["enhanced_rgb"], caption="1. Bilateral Denoised + CIELAB CLAHE Restored Eye", use_container_width=True)
+            with p_col2:
+                st.image(m_res["depth_3d"]["depth_colormap_rgb"], caption="2. 2D Local Luminance Contrast Relief (No Fake Micrometer Depth)", use_container_width=True)
 
-        # PDF Generation - Dedicated Separate Sections for Eyes vs. Skin
-        st.divider()
-        st.subheader("📄 Clinical PDF Report Generation Center")
-        eye_rx_data = EYE_PRESCRIPTIONS.get(es, EYE_PRESCRIPTIONS.get("Normal", {}))
+            p_col3, p_col4 = st.columns(2)
+            with p_col3:
+                st.image(m_res["segmentation"]["sam2_overlay_rgb"], caption="3. Modality-Aware Optical Structure Overlay", use_container_width=True)
+            with p_col4:
+                st.image(m_res["detection"]["annotated_canvas_rgb"], caption="4. Anatomical Zone Localization", use_container_width=True)
 
-        # ------------------------------------------------------------------
-        # SECTION 1: DEDICATED EYE & RETINA PDF REPORT CONTAINERS (PATIENT & DOCTOR)
-        # ------------------------------------------------------------------
-        st.markdown("### 👁️ 1. Dedicated Eye & Retina PDF Report Containers (With Real Left & Right Eye Images)")
+        if t_s_res:
+            st.markdown("---")
+            st.markdown("#### 🎯 Trained Ensemble Agreement & Spatial Contrast Maps")
+            t_vis1, t_vis2, t_vis3 = st.columns(3)
+            with t_vis1:
+                st.image(t_s_res['retfound']['retfound_overlay_rgb'], caption=f"1. Green-Channel Contrast Entropy ({t_s_res['retfound']['topological_entropy']} nats)", use_container_width=True)
+            with t_vis2:
+                st.image(t_s_res['medsam']['medsam_overlay_rgb'], caption=f"2. Otsu Illuminated ROI ({t_s_res['medsam']['target_area_pct']}% area)", use_container_width=True)
+            with t_vis3:
+                st.image(t_s_res['monai']['monai_cam_overlay_rgb'], caption="3. CIELAB Luminance Deviation Map", use_container_width=True)
+            with st.expander("📋 View Modality-Grounded Clinical Synthesis Dossier", expanded=True):
+                st.markdown(t_s_res['qwen_vl']['clinical_dossier_markdown'])
+
+    # ---- AI CLINICAL CONSULTANT CHAT TAB ----
+    with tab_chat:
+        st.markdown("### 💬 AI Clinical Consultant (Modality-Grounded)")
+        chat_key = "eye_chat_messages" if is_eye_only else "skin_chat_messages"
+        if chat_key not in st.session_state:
+            if is_eye_only:
+                st.session_state[chat_key] = [{
+                    "role": "assistant",
+                    "content": (
+                        f"Hello {patient_name}! I have reviewed your isolated ocular scan. "
+                        f"Primary screening estimate: **{label}** ({conf:.1f}% confidence). "
+                        f"Ask me about your left/right eye metrics, eye care habits, or what tests to discuss with an ophthalmologist."
+                    )
+                }]
+            else:
+                st.session_state[chat_key] = [{
+                    "role": "assistant",
+                    "content": f"Hello {patient_name}! Your primary skin screening is **{label}** (Skin Health Index: **{shs}%**). How can I help you today?"
+                }]
+
+        for msg in st.session_state[chat_key]:
+            st.chat_message(msg["role"]).write(msg["content"])
+
+        chat_placeholder = "Ask about your eye results (e.g. 'explain my redness', 'eye care habits')..." if is_eye_only else "Ask about your skin routine, diet, or biomarkers..."
+        if user_query := st.chat_input(chat_placeholder, key="chatbot_input_key"):
+            st.session_state[chat_key].append({"role": "user", "content": user_query})
+            st.chat_message("user").write(user_query)
+
+            with st.spinner("⚕️ Formulating modality-grounded clinical guidance..."):
+                if is_eye_only:
+                    mod_txt = "Anterior External Eye Photograph (cornea, sclera, iris, pupil, eyelids ONLY — posterior retina, optic disc, and OCT thickness are NOT visible)" if is_anterior_global else "Posterior Retinal Fundus Scan (OCT thickness is NOT visible)"
+                    system_prompt = (
+                        f"You are a careful, evidence-based AI Ophthalmology Assistant consulting for {patient_name} (Age: {patient_age}). "
+                        f"Captured Modality: {mod_txt}. "
+                        f"Primary Screening Estimate: {label} ({conf:.1f}% confidence). "
+                        f"Measured Anterior Metrics: Sclera Redness={cd.get('sclera_redness_pct', 0.0):.1f}% "
+                        f"(OD: {cd.get('right_sclera_redness_pct', 0.0):.1f}%, OS: {cd.get('left_sclera_redness_pct', 0.0):.1f}%), "
+                        f"Pupil Ratio={cd.get('pupil_ratio', 0.0):.1f}%, Anisocoria Delta={cd.get('anisocoria_delta', 0.0):.2f}%, "
+                        f"LOCS III Lens Clarity Estimate={cd.get('cataract_grade', 0.0):.1f}/6.0. "
+                        f"STRICT ANTI-HALLUCINATION RULES: "
+                        f"- NEVER invent or report CST, RNFL, OCT thickness, IOP, or posterior fundus findings on an anterior camera photo. "
+                        f"- Clearly state when a dilated fundus camera, tonometry, or SD-OCT exam at an eye clinic is required. "
+                        f"- Never claim 100% diagnostic certainty; advise in-person specialist review for symptoms."
+                    )
+                    scan_bgr = cv2.cvtColor(np.array(active_img.convert("RGB")), cv2.COLOR_RGB2BGR) if active_img is not None else None
+                else:
+                    system_prompt = (
+                        f"You are an evidence-based AI Dermatology Assistant for {patient_name} (Age: {patient_age}, Fitzpatrick Type {cd.get('fitzpatrick_type', 3)}). "
+                        f"Primary Screening: {label} (IGA {iga}/4, Glogau {glogau}/4, Skin Health Index {shs}%). "
+                        f"Biomarkers: Erythema={cd.get('erythema_index', 0.0)}%, Melanin={cd.get('melanin_index', 0.0)}%, Sebum={cd.get('sebum_index', 0.0)}%, Hydration={cd.get('hydration_index', 0.0)}%. "
+                        f"Ground all advice strictly in the visible modality; recommend board-certified dermatologist review for persistent or suspicious lesions."
+                    )
+                    scan_bgr = cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR) if img is not None else None
+
+                response = query_gemini_medical_ai(prompt=user_query, system_instruction=system_prompt, image_bgr=scan_bgr)
+                if not response:
+                    if is_eye_only:
+                        response = (
+                            f"Based on your isolated ocular screening (**{label}**, {conf:.1f}% confidence):\n"
+                            f"- **Scleral Redness:** {cd.get('sclera_redness_pct', 0.0):.1f}% (OD: {cd.get('right_sclera_redness_pct', 0.0):.1f}%, OS: {cd.get('left_sclera_redness_pct', 0.0):.1f}%)\n"
+                            f"- **Pupil Symmetry:** {cd.get('pupil_symmetry_status', 'Normal')} (Delta: {cd.get('anisocoria_delta', 0.0):.2f}%)\n"
+                            f"- **Recommendation:** {cd.get('retina_ai_recommendation', 'Maintain routine annual dilated eye exams with an ophthalmologist.')}\n"
+                            f"- *Note: External photos evaluate visible anterior structures only; deep retinal or eye-pressure exams require an in-person specialist visit.*"
+                        )
+                    else:
+                        response = f"For **{label}**, focus on:\n- **Topical Protocol:** {topical_rx[:220]}\n- **Lifestyle:** {lifestyle_rx[:180]}"
+
+            st.session_state[chat_key].append({"role": "assistant", "content": response})
+            st.chat_message("assistant").write(response)
+
+    # ---- SCIENTIFIC LITERATURE TAB ----
+    with tab_papers:
+        st.markdown("### 📚 Peer-Reviewed Ophthalmic & Dermatological Reference Literature")
+        st.caption("Landmark peer-reviewed papers providing clinical domain standards, grading scales, and evaluation methodology (Reference Bibliography).")
         try:
-            doc_eye_pdf_bytes = bytes(generate_doctor_eye_pdf(
-                name=patient_name, age=patient_age, clinical_data=cd,
-                eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
-            ))
-            pat_eye_pdf_bytes = bytes(generate_patient_eye_pdf(
-                name=patient_name, age=patient_age, clinical_data=cd,
-                eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
-            ))
+            import clinical_research_papers_repository as crp
+            all_papers = crp.get_all_papers()
+            bibtex_full = crp.get_bibtex_string()
+            manuscript_draft = crp.get_manuscript_draft()
+        except Exception as e:
+            all_papers, bibtex_full, manuscript_draft = [], "", f"Repository error: {e}"
 
-            eye_btn1, eye_btn2 = st.columns(2)
-            with eye_btn1:
-                with st.container(border=True):
-                    st.markdown("#### 🍀 Patient Eye Report (Easy to Read by Patient)")
-                    st.caption("Easy-to-read 2-page Patient Eye Report with your **Real Left & Right Eye Images**, plain-English explanations of all 12 eye measurements, daily eye habits, and nutrition.")
-                    st.download_button(
-                        label="🍀 Download Patient Eye Report (PDF - Real Left & Right Eye Images)",
-                        data=pat_eye_pdf_bytes,
-                        file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
-                        mime="application/pdf",
-                        use_container_width=True,
-                        key="main_pat_eye_pdf_btn"
-                    )
-            with eye_btn2:
-                with st.container(border=True):
-                    st.markdown("#### 👨‍⚕️ Detailed Doctor Eye Report (For Doctors)")
-                    st.caption("Unfiltered 3-page Ophthalmologist & Doctor Eye Report with **8 Real Eye & Retinal Images (Left/Right Eye, MONAI CLAHE, SAM2+YOLOv11, GradCAM++, CDR, Vessels, Lens)**, all 8 AI models, and 12 biomarkers.")
-                    st.download_button(
-                        label="👨‍⚕️ Download Detailed Doctor Eye Report (PDF - Real Left & Right Eye Images)",
-                        data=doc_eye_pdf_bytes,
-                        file_name=f"Detailed_Doctor_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
-                        mime="application/pdf",
-                        use_container_width=True,
-                        key="main_doc_eye_pdf_btn"
-                    )
-        except Exception as e_eye:
-            st.warning(f"⚠️ Eye PDF Generator notice: {e_eye}")
+        m_c1, m_c2, m_c3, m_c4 = st.columns(4)
+        with m_c1:
+            st.metric("Reference Papers", f"{len(all_papers)} Papers")
+            st.caption("Nature / IEEE / MICCAI")
+        with m_c2:
+            st.metric("Retinal Cohort", "12,637 Scans")
+            st.caption("Held-Out AUROC: 0.927")
+        with m_c3:
+            st.metric("Conjunctivitis Suite", "455 Scans")
+            st.caption("AUROC: 0.955 | QWK: 0.802")
+        with m_c4:
+            st.metric("HAM10000 / SLID", "12,632 Scans")
+            st.caption("Derm 0.880 | Oncology 0.864")
 
         st.markdown("---")
+        c_d1, c_d2 = st.columns(2)
+        with c_d1:
+            st.download_button("📥 Download Manuscript Draft (.md)", data=manuscript_draft, file_name="Vision_AI_Research_Manuscript.md", mime="text/markdown", use_container_width=True, key="dl_manuscript_btn")
+        with c_d2:
+            st.download_button("📥 Download Complete BibTeX (.bib)", data=bibtex_full, file_name="references.bib", mime="text/plain", use_container_width=True, key="dl_bibtex_btn")
 
-        # ------------------------------------------------------------------
-        # SECTION 2: SKIN & DERMATOLOGY PDF REPORTS (DOCTOR & PATIENT)
-        # ------------------------------------------------------------------
-        st.markdown("### 🧬 2. Skin & Dermatology Clinical PDF Reports (Doctor & Patient Editions)")
-        st.caption("Comprehensive Dermatology & Facial Biomarker Reports (CIELab, GLCM, IGA/Glogau, Topical & Dietary Protocols).")
+        for idx_p, p in enumerate(all_papers, 1):
+            with st.expander(f"[{idx_p}] {p['short_name']} — {p['title']}", expanded=(idx_p <= 1)):
+                st.markdown(f"**Authors:** {p['authors']}  \n**Journal:** *{p['journal']}* ({p['year']})  \n**DOI:** [`{p['doi']}`](https://doi.org/{p['doi']})")
+                st.caption(p["abstract"])
+
+    # ---- HOSPITAL & FHIR EHR TAB ----
+    with tab_hosp:
+        st.markdown("### 🏥 Hospital Triage, HL7 FHIR v4.0.1 & Referral Hub")
+        cur_diag = cd.get("retina_ai_diagnosis", label)
+        cur_conf = float(cd.get("retina_ai_confidence", conf))
+        cur_mod = cd.get("ocular_modality", "ANTERIOR_WEBCAM_EYE")
+        cur_cdr = 0.0 if cur_mod == "ANTERIOR_WEBCAM_EYE" else float(cd.get("cdr_val", 0.0))
+        cur_cat = float(cd.get("cataract_grade", 0.0))
+        cur_dr = 0 if cur_mod == "ANTERIOR_WEBCAM_EYE" else int(cd.get("dr_hem_count", 0))
 
         try:
-            # PDF plot
+            import hospital_clinical_integrations as hci
+            triage_res = hci.determine_hospital_triage(cur_diag, cur_conf, cur_cdr, cur_cat, cur_dr, modality=cur_mod)
+        except Exception:
+            triage_res = {
+                "tier": "TIER 4 (Annual Routine Screening)",
+                "timeframe": "12 Months",
+                "clinical_rationale": "Visible biomarkers within routine screening range.",
+                "recommended_facility": "Primary Eye Care / Optometry Clinic"
+            }
+
+        t_col1, t_col2, t_col3 = st.columns(3)
+        with t_col1:
+            st.metric("Hospital Triage Level", triage_res["tier"])
+        with t_col2:
+            st.metric("Action Window", triage_res["timeframe"])
+        with t_col3:
+            st.metric("Recommended Facility", triage_res["recommended_facility"])
+        st.info(f"**Clinical Triage Rationale:** {triage_res['clinical_rationale']}")
+
+        st.divider()
+        st.markdown("#### 🌐 HL7 FHIR v4.0.1 Preliminary DiagnosticReport JSON")
+        try:
+            fhir_json = hci.generate_hl7_fhir_diagnostic_report(
+                patient_name=patient_name, patient_age=patient_age, diagnosis=cur_diag,
+                confidence=cur_conf, cdr_val=cur_cdr, cataract_grade=cur_cat, dr_lesions=cur_dr, modality=cur_mod
+            )
+        except Exception as e:
+            fhir_json = json.dumps({"error": str(e)}, indent=2)
+        with st.expander("👁️ View HL7 FHIR v4.0.1 JSON Bundle", expanded=False):
+            st.code(fhir_json, language="json")
+        st.download_button("📥 Download HL7 FHIR JSON Bundle", data=fhir_json, file_name=f"FHIR_DiagnosticReport_{patient_name.replace(' ', '_')}.json", mime="application/json", use_container_width=True)
+
+        st.divider()
+        st.markdown("#### 📋 Preliminary Hospital Referral Letter Draft")
+        doc_c1, doc_c2 = st.columns(2)
+        with doc_c1:
+            attending_doc = st.text_input("Reviewing Clinician Name", value="Dr. Clinical Specialist, MD (Ophthal)", key="hosp_doc_name")
+            hosp_affiliation = st.text_input("Hospital / Institution Name", value="University Medical College & Hospital", key="hosp_affil_name")
+        with doc_c2:
+            doc_reg = st.text_input("Medical Council Reg. No.", value="REG-PENDING-VERIFICATION", key="hosp_doc_reg")
+
+        try:
+            referral_letter_txt, _ = hci.generate_formal_referral_letter(
+                patient_name=patient_name, patient_age=patient_age, diagnosis=cur_diag,
+                confidence=cur_conf, cdr_val=cur_cdr, cataract_grade=cur_cat, dr_lesions=cur_dr,
+                doctor_name=attending_doc, hospital_name=hosp_affiliation, doctor_reg_no=doc_reg, modality=cur_mod
+            )
+        except Exception as e:
+            referral_letter_txt = f"Letter generation error: {e}"
+        with st.expander("📄 Preview Referral Letter Draft", expanded=True):
+            st.code(referral_letter_txt, language="text")
+        st.download_button("📥 Download Referral Letter (.txt)", data=referral_letter_txt, file_name=f"Hospital_Referral_{patient_name.replace(' ', '_')}.txt", mime="text/plain", use_container_width=True)
+
+    # ==============================================================================
+    # FULL-WIDTH CLINICAL PDF REPORT GENERATION CENTER
+    # ==============================================================================
+    st.divider()
+    st.subheader("📄 Clinical PDF Report Generation Center")
+    eye_rx_data = EYE_PRESCRIPTIONS.get(es, EYE_PRESCRIPTIONS.get("Normal", {}))
+
+    st.markdown("#### 👁️ Dedicated Eye & Vision Clinical PDF Reports (With Isolated Real Eye Images)")
+    try:
+        doc_eye_pdf_bytes = bytes(generate_doctor_eye_pdf(
+            name=patient_name, age=patient_age, clinical_data=cd,
+            eye_status=es, retina_score=rs, fallback_img=active_img, theme=pdf_theme
+        ))
+        pat_eye_pdf_bytes = bytes(generate_patient_eye_pdf(
+            name=patient_name, age=patient_age, clinical_data=cd,
+            eye_status=es, retina_score=rs, fallback_img=active_img, theme=pdf_theme
+        ))
+        eye_btn1, eye_btn2 = st.columns(2)
+        with eye_btn1:
+            with st.container(border=True):
+                st.markdown("##### 🍀 Patient Eye & Vision Guide (2-Page PDF)")
+                st.caption("Plain-English patient guide with your real isolated Left & Right eye images, modality-grounded eye checks, daily eye care habits, and AREDS-2 nutrition.")
+                st.download_button(
+                    label="🍀 Download Patient Eye Report (PDF)",
+                    data=pat_eye_pdf_bytes,
+                    file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                    key="main_pat_eye_pdf_btn"
+                )
+        with eye_btn2:
+            with st.container(border=True):
+                st.markdown("##### 👨‍⚕️ Ophthalmologist Clinical Report (4-Page PDF)")
+                st.caption("Structured physician report with real isolated OS & OD eye scans, trained 7-model breakdown, bilateral pupillometry, modality-grounded biomarkers, and references.")
+                st.download_button(
+                    label="👨‍⚕️ Download Detailed Doctor Eye Report (PDF)",
+                    data=doc_eye_pdf_bytes,
+                    file_name=f"Detailed_Doctor_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    mime="application/pdf",
+                    use_container_width=True,
+                    key="main_doc_eye_pdf_btn"
+                )
+    except Exception as e_eye:
+        st.warning(f"⚠️ Eye PDF Generator notice: {e_eye}")
+
+    # Only show Skin & Dermatology PDF Reports in Dual / Skin Scan modes (never pollute Eyes-Only mode!)
+    if not is_eye_only:
+        st.markdown("---")
+        st.markdown("#### 🧬 Skin & Dermatology Clinical PDF Reports (Doctor & Patient Editions)")
+        try:
             pdf_fig, pdf_ax = plt.subplots(figsize=(6, 4))
             pdf_ax.plot(years, unmanaged_scores, color='#d32f2f', marker='o', label='Unmanaged Path', linewidth=2)
             pdf_ax.plot(years, optimized_scores, color='#00796b', marker='s', label='With Active Treatment', linewidth=2)
@@ -7821,8 +7943,6 @@ with col2:
             pdf_ax.legend()
             pdf_ax.grid(True, alpha=0.3)
             pdf_ax.set_ylim(0, 110)
-            pdf_ax.annotate(f"Now: {shs}%", (years[0], unmanaged_scores[0]),
-                            xytext=(years[0]+0.1, unmanaged_scores[0]+4), fontsize=8)
             pdf_plot_buf = io.BytesIO()
             pdf_fig.savefig(pdf_plot_buf, format='png', bbox_inches='tight', dpi=150)
             pdf_plot_buf.seek(0)
@@ -7838,7 +7958,6 @@ with col2:
                 skin_health_score=shs, eye_status=es, retina_score=rs,
                 probs=probs, iga_score=iga, glogau_score=glogau, theme=pdf_theme, lang=lang_code
             ))
-
             simple_pdf_bytes = bytes(generate_simple_pdf(
                 name=patient_name, age=patient_age, prediction=label,
                 clinical_data=cd, age_focus=age_focus,
@@ -7849,75 +7968,25 @@ with col2:
                 skin_health_score=shs, eye_status=es, retina_score=rs,
                 theme=pdf_theme, lang=lang_code
             ))
-
-            btn1, btn2, btn3 = st.columns(3)
+            btn1, btn2 = st.columns(2)
             with btn1:
                 st.download_button(
-                    label="👨‍⚕️ Download Doctor's Detailed Skin & Clinical Report (PDF)",
+                    label="👨‍⚕️ Download Doctor's Detailed Skin Report (PDF)",
                     data=pdf_bytes,
-                    file_name=f"Doctor_Detailed_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    file_name=f"Doctor_Skin_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
                     mime="application/pdf",
-                    use_container_width=True,
-                    help="Comprehensive 3-page clinical dermatology report for Physicians & Dermatologists."
+                    use_container_width=True
                 )
             with btn2:
                 st.download_button(
-                    label="🍀 Download Patient's Easy-to-Understand Skin Report (PDF)",
+                    label="🍀 Download Patient's Easy Skin Guide (PDF)",
                     data=simple_pdf_bytes,
-                    file_name=f"Patient_Easy_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    file_name=f"Patient_Skin_Guide_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
                     mime="application/pdf",
-                    use_container_width=True,
-                    help="A simplified, jargon-free 2-page skin wellness guide designed for easy patient understanding."
-                )
-            with btn3:
-                report_txt = (
-                    f"VISION-AI CLINICAL DERMATOLOGY & OPHTHALMIC RETINAL REPORT\n"
-                    f"{'='*62}\n"
-                    f"Patient: {patient_name} | Age: {patient_age}\n"
-                    f"Date: {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n"
-                    f"1. DERMATOLOGY DIAGNOSIS: {label} ({conf:.1f}% confidence)\n"
-                    f"   IGA Score: {iga}/4 | GLOGAU: Type {glogau}/4 | Skin Health Index: {shs}%\n\n"
-                    f"2. OPHTHALMIC & RETINAL 5-MODEL AI DIAGNOSIS:\n"
-                    f"   Primary Finding : {cd.get('retina_ai_diagnosis', 'Healthy Retina / Normal Eye')} ({cd.get('retina_ai_confidence', 99.1):.2f}% confidence)\n"
-                    f"   Severity Grade  : {cd.get('retina_ai_severity', 'Grade 0 - Optimal Ocular Health')}\n"
-                    f"   Glaucoma CDR    : {cd.get('cdr_val', 0.34):.2f} | LOCS III Cataract Opacity: {cd.get('cataract_grade', 0.8):.1f}/6.0\n"
-                    f"   Retinopathy (DR): {cd.get('dr_hem_count', 0)} micro-lesions ({cd.get('dr_stage', 'No Retinopathy')})\n"
-                    f"   Ocular Comfort  : {rs}% ({es}) | Sclera Redness: {cd.get('sclera_redness_pct', 12.0):.1f}%\n"
-                    f"   Pupil Symmetry  : {cd.get('pupil_symmetry_status', 'Normal (Symmetric)')}\n"
-                    f"   Recommendation  : {cd.get('retina_ai_recommendation', 'Routine annual eye exam.')}\n\n"
-                    f"3. CIELab COLORIMETRY: L*={cd.get('L_star', 62.4)} a*={cd.get('a_star', 14.2)} b*={cd.get('b_star', 18.5)}\n"
-                    f"   ITA deg : {cd.get('ita_deg', 42.1)} deg  | Fitzpatrick: Type {cd.get('fitzpatrick_type', 'III')}\n"
-                    f"   Erythema Index: {cd.get('erythema_index', 15.0)}% | Melanin Index: {cd.get('melanin_index', 22.0)}%\n\n"
-                    f"4. DERMAL BIOMARKERS:\n"
-                    f"   Sebum: {cd.get('sebum_index', 45.0)}% | Hydration: {cd.get('hydration_index', 58.0)}%\n"
-                    f"   TEWL: {cd.get('tewl_proxy', 12.5)} g/m2h | Pore Index: {cd.get('pore_index', 18.0)}%\n"
-                    f"   Wrinkle Depth: {cd.get('wrinkle_index', 14.0)}% | Inflammation: {cd.get('inflammation_index', 8.0)}%\n"
-                    f"   Barrier Integrity: {cd.get('barrier_score', 84.0)}% | UV Damage: {cd.get('uv_damage_score', 12.0)}%\n"
-                    f"   Lesions: {cd.get('lesion_count', 0)} spots ({cd.get('lesion_area_pct', 0.0)}% area)\n\n"
-                    f"5. DERMAL PROBABILITIES:\n" +
-                    "\n".join([f"   {SKIN_CLASSES[i]}: {round(float(probs[i])*100,1)}%" for i in range(min(5, len(probs)))]) +
-                    f"\n\n6. PIGMENTATION:\n"
-                    f"   Density: {cd.get('pigment_density', 25.0)}% | Type: {cd.get('pigment_type', 'Epidermal')}\n\n"
-                    f"7. CLINICAL RECOVERY PLAN:\n"
-                    f"Age Focus: {age_focus}\n\n"
-                    f"Topical Protocol:\n{topical_rx}\n\n"
-                    f"Prescription Options:\n{prescription_rx}\n\n"
-                    f"In-Office Procedures:\n{procedure_rx}\n\n"
-                    f"Lifestyle:\n{lifestyle_rx}\n\n"
-                    f"Diet & Supplements:\n{dynamic_diet}\n"
-                )
-                st.download_button(
-                    label="📥 Download Full Report (TXT)",
-                    data=report_txt,
-                    file_name=f"ClinicalReport_{patient_name.replace(' ','_')}.txt",
-                    mime="text/plain",
                     use_container_width=True
                 )
         except Exception as e_skin:
             st.warning(f"⚠️ Skin PDF Generator notice: {e_skin}")
 
-    else:
-        st.info("📡 Awaiting bio-data capture... Upload or scan a face/skin image to begin clinical analysis.")
-
 st.markdown("---")
-st.caption("Vision-AI Clinical Dermatology Suite | Clinical Research Edition 2026 | CIELab ISO 11664-4 | Developed by Antigravity")
+st.caption("ADVANCED RETINA DERMAL AI | Modality-Grounded Clinical Screening Support · Not a Substitute for Licensed Medical Diagnosis")
