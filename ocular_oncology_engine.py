@@ -204,12 +204,30 @@ def run_ocular_oncology_screening(img_bgr, feature_vector_48d=None):
             "error": "Trained ocular oncology weights file not found. Screening withheld to prevent synthetic estimates."
         }
 
-    models = pkg["models"]
+    models = pkg.get("models")
+    if not isinstance(models, dict) or not models:
+        models = {
+            name: pkg[k]
+            for k, name in (
+                ("rf", "RandomForest"),
+                ("et", "ExtraTrees"),
+                ("gb", "HistGradientBoosting"),
+                ("mlp", "DeepMLP"),
+            )
+            if k in pkg and pkg[k] is not None
+        }
     scaler = pkg["scaler"]
     classes = pkg.get("classes", OCULAR_ONCOLOGY_CLASSES)
     metrics = pkg.get("metrics", {})
 
-    X_sc = scaler.transform(fvec.reshape(1, -1))
+    X_raw = fvec.reshape(1, -1)
+    # Match feature dimension safely if scaler expects exact feature count
+    n_exp = getattr(scaler, "n_features_in_", X_raw.shape[1])
+    if X_raw.shape[1] < n_exp:
+        X_raw = np.pad(X_raw, ((0, 0), (0, n_exp - X_raw.shape[1])))
+    elif X_raw.shape[1] > n_exp:
+        X_raw = X_raw[:, :n_exp]
+    X_sc = scaler.transform(X_raw)
 
     all_probs = []
     per_model_preds = {}

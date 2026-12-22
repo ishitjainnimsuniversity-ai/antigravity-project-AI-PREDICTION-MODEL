@@ -5085,7 +5085,9 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                     gallery_items.append((save_tmp_pil(_oct_res_b["raw_oct_rgb"], "oct_raw"), f"SD-OCT ({_oct_res_b.get('diagnosis_code', 'OCT')})"))
 
             # Fill remaining slots (up to 8) strictly with authentic patient optical filters / bilateral strip
-            _strip_arr = (_ext_b.get("bilateral_strip_rgb") if isinstance(_ext_b, dict) else None) or clinical_data.get("bilateral_strip_rgb")
+            _strip_arr = _ext_b.get("bilateral_strip_rgb") if isinstance(_ext_b, dict) else None
+            if _strip_arr is None:
+                _strip_arr = clinical_data.get("bilateral_strip_rgb")
             _fillers = []
             if _strip_arr is not None:
                 _fillers.append((save_tmp_pil(_strip_arr, "strip"), "Bilateral Eye Band"))
@@ -7330,7 +7332,10 @@ with col2:
                 _e2i_d = cd.get("e2i_res") or {}
                 _od_ai_c = (cd.get("right_eye_ai") or {}).get("conjunctivitis") or {}
                 _os_ai_c = (cd.get("left_eye_ai") or {}).get("conjunctivitis") or {}
-                _conj_pct = max(float(_od_ai_c.get("hyperemia_pct", 0.0)), float(_os_ai_c.get("hyperemia_pct", 0.0)))
+                _conj_pct = max(
+                    float(_od_ai_c.get("scleral_hyperemia_pct", _od_ai_c.get("hyperemia_pct", 0.0))),
+                    float(_os_ai_c.get("scleral_hyperemia_pct", _os_ai_c.get("hyperemia_pct", 0.0))),
+                )
                 _onc_d = cd.get("onc_res") or {}
                 with bm_c1:
                     st.metric("Sclera Redness (Mean)", f"{cd.get('sclera_redness_pct', 0.0):.1f}%")
