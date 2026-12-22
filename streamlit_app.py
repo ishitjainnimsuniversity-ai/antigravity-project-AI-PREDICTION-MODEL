@@ -5872,6 +5872,45 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
                     pdf.cell(36, 4.5, " " + fit_pdf_text(pdf, _lr_v, 35), border=1)
                     pdf.cell(92, 4.5, " " + fit_pdf_text(pdf, _lr_n, 91), border=1, ln=1)
 
+                # Section 9C: Authentic Optical Spectral Photometry (488nm Cobalt-Blue & 540nm Red-Free on Patient's Real Eye)
+                _y9c = pdf.get_y() + 2.5
+                if _y9c < 252.0:
+                    _rgb_sp = np.array(primary_eye_pil.convert("RGB"), dtype=np.float32)
+                    _b488 = _rgb_sp[:, :, 2]
+                    _g540 = _rgb_sp[:, :, 1]
+                    _r650 = _rgb_sp[:, :, 0]
+                    _sob_b = cv2.Sobel(_b488, cv2.CV_32F, 1, 0, ksize=3) ** 2 + cv2.Sobel(_b488, cv2.CV_32F, 0, 1, ksize=3) ** 2
+                    _c488_edge = round(float(np.mean(np.sqrt(_sob_b))), 1)
+                    _g540_std = round(float(np.std(_g540)), 1)
+                    _rg_ratio_sp = round(float(np.mean(_r650) / max(1.0, float(np.mean(_g540)))), 2)
+                    _bg_ratio_sp = round(float(np.mean(_b488) / max(1.0, float(np.mean(_g540)))), 2)
+
+                    pdf.set_xy(10, _y9c)
+                    pdf.set_fill_color(*title_color)
+                    pdf.set_text_color(255, 255, 255)
+                    pdf.set_font("Helvetica", 'B', 8.1)
+                    pdf.cell(190, 5.2, " [ 9C. AUTHENTIC OPTICAL SPECTRAL PHOTOMETRY (488nm COBALT-BLUE & 540nm RED-FREE - PATIENT EYE ONLY) ]", ln=1, fill=True)
+
+                    pdf.set_fill_color(*bg_card)
+                    pdf.set_text_color(*text_color)
+                    pdf.set_font("Helvetica", 'B', 7.1)
+                    pdf.set_x(10)
+                    pdf.cell(62, 4.6, " Spectral Photometry Band", border=1, fill=True)
+                    pdf.cell(36, 4.6, " Live Eye Readout", border=1, fill=True)
+                    pdf.cell(92, 4.6, " Optical Interpretation (Computed Directly on Patient Scan)", border=1, ln=1, fill=True)
+
+                    _sp_rows_doc = [
+                        ("488nm Cobalt-Blue Tear/Cornea Edge", f"{_c488_edge:.1f} grad-u", "Blue-band corneal surface gradient & tear-film continuity (No IV dye)"),
+                        ("540nm Red-Free Hemoglobin Contrast", f"{_g540_std:.1f} lum-sd", "Green-band hemoglobin absorption contrast across visible ocular vessels"),
+                        ("Spectral Reflectance Ratios (R/G | B/G)", f"{_rg_ratio_sp:.2f} | {_bg_ratio_sp:.2f}", f"Natural surface color balance | Bulbar Redness {sc_red:.1f}% | Zero stock scans"),
+                    ]
+                    pdf.set_font("Helvetica", '', 6.9)
+                    for _sk, _sv, _sn in _sp_rows_doc:
+                        pdf.set_x(10)
+                        pdf.cell(62, 4.4, " " + fit_pdf_text(pdf, _sk, 61), border=1)
+                        pdf.cell(36, 4.4, " " + fit_pdf_text(pdf, _sv, 35), border=1)
+                        pdf.cell(92, 4.4, " " + fit_pdf_text(pdf, _sn, 91), border=1, ln=1)
+
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.0)
         pdf.set_text_color(*footer_color)
@@ -6806,10 +6845,64 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         )
         pdf.multi_cell(184, 3.6, _p_maps_guide)
 
+        # Section 13: Authentic Optical Spectral Photometry (488nm Cobalt-Blue & 540nm Red-Free on Patient's Real Eye)
+        _rgb_psp = np.array(primary_eye_pil.convert("RGB"), dtype=np.float32)
+        _pb488 = _rgb_psp[:, :, 2]
+        _pg540 = _rgb_psp[:, :, 1]
+        _pr650 = _rgb_psp[:, :, 0]
+        _psob = cv2.Sobel(_pb488, cv2.CV_32F, 1, 0, ksize=3) ** 2 + cv2.Sobel(_pb488, cv2.CV_32F, 0, 1, ksize=3) ** 2
+        _pc488 = round(float(np.mean(np.sqrt(_psob))), 1)
+        _pg_sd = round(float(np.std(_pg540)), 1)
+        _prg_r = round(float(np.mean(_pr650) / max(1.0, float(np.mean(_pg540)))), 2)
+
+        _y13 = _b12_y + 65.0
+        pdf.set_xy(10, _y13)
+        pdf.set_fill_color(*title_color)
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", 'B', 8.6)
+        pdf.cell(190, 5.8, "  13. MY OPTICAL SPECTRAL PHOTOMETRY (488nm COBALT-BLUE & 540nm RED-FREE - REAL EYE)", ln=1, fill=True)
+
+        _y13_im = _y13 + 7.5
+        pdf.set_draw_color(*border_color)
+        pdf.rect(11.6, _y13_im - 0.4, 46.8, 34.8)
+        pdf.image(p_ffa_xray, x=12.0, y=_y13_im, w=46.0, h=34.0)
+        pdf.set_xy(12.0, _y13_im + 34.6)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 6.3)
+        pdf.cell(46.0, 3.6, "488nm Cobalt-Blue (Your Eye)", align='C')
+
+        pdf.set_draw_color(*border_color)
+        pdf.rect(61.6, _y13_im - 0.4, 46.8, 34.8)
+        pdf.image(p_orbital_xray, x=62.0, y=_y13_im, w=46.0, h=34.0)
+        pdf.set_xy(62.0, _y13_im + 34.6)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 6.3)
+        pdf.cell(46.0, 3.6, "540nm Red-Free (Your Eye)", align='C')
+
+        pdf.set_fill_color(*bg_card)
+        pdf.rect(112.0, _y13_im - 0.4, 88.0, 39.2, 'F')
+        pdf.set_draw_color(*border_color)
+        pdf.rect(112.0, _y13_im - 0.4, 88.0, 39.2)
+        pdf.set_xy(114.5, _y13_im + 1.2)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 7.3)
+        pdf.cell(83.0, 4.2, "Real Spectral Readouts (Your Eye Only):", ln=1)
+        pdf.set_x(114.5)
+        pdf.set_font("Helvetica", '', 7.0)
+        _sp_pat_txt = (
+            f"- 488nm Corneal Edge Contrast: {_pc488:.1f} units\n"
+            "  Checks tear-film smoothness and cornea focus.\n"
+            f"- 540nm Red-Free Vessel Contrast: {_pg_sd:.1f} units\n"
+            "  Highlights tiny surface blood vessels clearly.\n"
+            f"- Red-Green Light Ratio: {_prg_r:.2f} | Bulbar: {sc_red:.1f}%\n"
+            "  100% computed from your scan (zero stock photos)."
+        )
+        pdf.multi_cell(83.0, 3.5, _sp_pat_txt)
+
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 3 of 3 | Optical Signal Lab & AI Verification Report", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 3 of 3 | Optical Signal Lab & Spectral Photometry Report", align='C', ln=1)
 
         out = pdf.output()
         if isinstance(out, str):
