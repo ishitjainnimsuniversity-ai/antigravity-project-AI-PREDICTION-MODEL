@@ -5534,18 +5534,34 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
 
         pdf.set_text_color(*text_color)
         pdf.set_font("Helvetica", '', 7.3)
+        _e2i_doc = clinical_data.get("e2i_res") if isinstance(clinical_data, dict) else None
+        _am_doc = clinical_data.get("automorph_res") if isinstance(clinical_data, dict) else None
         if is_anterior_scan:
+            _e2i_line = (
+                f"2. EXTERNAL-TO-INTERNAL OPTICAL BRIDGE (RITnet MIT ONNX): Media Clarity {_e2i_doc['mean_media_clarity_pct']:.1f}% | "
+                f"Leukocoria Reflex {_e2i_doc['max_leukocoria_pct']:.1f}% | Scleral Icterus {_e2i_doc['mean_icterus_pct']:.1f}% | "
+                f"Limbal Arcus {_e2i_doc['max_arcus_pct']:.1f}% | Hirschberg: {sanitize_text(_e2i_doc['bilateral_hirschberg_status'])}."
+                if isinstance(_e2i_doc, dict) and _e2i_doc.get("success") else
+                "2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry."
+            )
             deep_anat_list = [
                 f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Nuclear Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
-                "2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry.",
-                "3. MACULA, VESSELS & OCT CST: Non-visualized on anterior webcam capture. Deep retinal microvasculature, foveal contour, and Central Subfield Thickness (CST) require hospital fundus camera and SD-OCT.",
+                _e2i_line,
+                "3. POSTERIOR RETINA, ONH & OCT CST: Non-visualized on bare anterior webcam without coaxial 20D/ophthalmoscope optics. Deep macular contour, RNFL, and CST require dilated fundus photography and SD-OCT.",
                 "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 21 mmHg), and routine dilated annual eye examination.",
                 "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
             ]
         else:
+            _am_line = (
+                f"2. OPTIC NERVE HEAD (Moorfields AutoMorph v2 W-Net ONNX): Neural vCDR {float(_am_doc.get('vcdr', cdr_v)):.3f}, "
+                f"hCDR {float(_am_doc.get('hcdr', 0.0)):.3f}, Rim Ratio {float(_am_doc.get('rim_ratio', 0.0)):.3f}, "
+                f"Retinal Vessel Density {float(_am_doc.get('vessel_density_pct', 0.0)):.2f}% ({sanitize_text(str(_am_doc.get('glaucoma_tier', 'Evaluated')))})."
+                if isinstance(_am_doc, dict) and _am_doc.get("success") else
+                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, " + (f"RNFL thickness {rnfl_um:.1f} um" if rnfl_um > 0.0 else "RNFL thickness N/A (Requires Peripapillary SD-OCT)") + f", Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}."
+            )
             deep_anat_list = [
                 f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
-                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, " + (f"RNFL thickness {rnfl_um:.1f} um" if rnfl_um > 0.0 else "RNFL thickness N/A (Requires Peripapillary SD-OCT)") + f", Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}.",
+                _am_line,
                 f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} ({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, " + (f"OCT CST {cst_um:.1f} um" if cst_um > 0.0 else "OCT CST N/A (Requires Macular SD-OCT)") + ".",
                 "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.",
                 "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
@@ -6303,9 +6319,9 @@ retina_suite = get_trained_retina_suite()
 st.title("🧬 ADVANCED RETINA DERMAL AI — Clinical Ophthalmology & Dermatology Suite")
 st.markdown(
     '<div class="subtitle-bar">'
-    'Bilateral Eye-Isolated Screening &nbsp;·&nbsp; 7-Model Trained Retinal Ensemble (12,637 Scans, AUROC 0.927) '
-    '&nbsp;·&nbsp; SLID Ocular Oncology (2,617 Scans) &nbsp;·&nbsp; Anterior Conjunctivitis Suite (AUROC 0.955) '
-    '&nbsp;·&nbsp; HAM10000 Dermatology (10,015 Scans)'
+    'Bilateral Eye-Isolated Screening (OpenCV YuNet + RITnet MIT) &nbsp;·&nbsp; '
+    'External-to-Internal Ocular Bridge &nbsp;·&nbsp; Moorfields/UCL AutoMorph v2 ONNX (Apache-2.0) &nbsp;·&nbsp; '
+    '7-Model Retinal Ensemble (12,637 Scans, AUROC 0.927) &nbsp;·&nbsp; SLID Oncology &nbsp;·&nbsp; HAM10000 Derm'
     '</div>',
     unsafe_allow_html=True
 )
@@ -6338,9 +6354,21 @@ with st.sidebar:
 
     _yn_ok = (get_yunet_face_detector() is not None)
     if _yn_ok:
-        st.success("✅ Bilateral Eye Tracker: OpenCV YuNet CNN (5-Point Landmarks)")
+        st.success("✅ Bilateral Eye Tracker: OpenCV YuNet CNN (0.22 MB ONNX)")
     else:
         st.success("✅ Bilateral Eye Tracker: OpenCV Multi-Cascade Engine")
+
+    try:
+        import external_to_internal_ocular_engine as _e2i_sb
+        _reg_sb = _e2i_sb.get_open_source_model_registry()
+        _rit_ok = any(r["Model"].startswith("RITnet") and r["Active"] for r in _reg_sb)
+        _am_ok = any("AutoMorph" in r["Model"] and r["Active"] for r in _reg_sb)
+        if _rit_ok:
+            st.success("✅ Eye Segmentation: RITnet MIT (0.97 MB ONNX · Sclera/Iris/Pupil)")
+        if _am_ok:
+            st.success("✅ Retinal ONNX: Moorfields AutoMorph v2 (Disc/Cup + Vessels)")
+    except Exception:
+        pass
 
     st.success("✅ Retinal 7-Model Ensemble: Online (12,637 Scans · AUROC 0.927)")
     st.success("✅ Anterior Conjunctivitis Suite: Online (455 Scans · AUROC 0.955)")
@@ -6348,8 +6376,9 @@ with st.sidebar:
     st.success("✅ HAM10000 Dermatology Suite: Online (10,015 Scans · AUROC 0.880)")
     st.success("✅ CIELab · GLCM/LBP · Fitzpatrick · IGA · GLOGAU · LOCS III")
     st.info(
-        "Modality-Grounded AI Safety: External anterior camera captures evaluate visible anterior eye structures "
-        "(cornea, sclera, iris, pupil, lens clarity) and never hallucinate posterior retinal or OCT measurements."
+        "Modality-Grounded AI Safety: Bare external webcams run RITnet + 6 peer-reviewed external-to-internal "
+        "optical markers (Leukocoria, Hirschberg, Icterus, Arcus, Anisocoria, Hyperemia). Coaxial 20D/fundus "
+        "scans automatically activate Moorfields AutoMorph v2 ONNX for true Optic Disc/Cup & Vessel mapping."
     )
 
 
@@ -6477,22 +6506,38 @@ with col1:
     is_eye_scan = (scan_target == "👁️ Dedicated Ocular & Retinal Eye Scan (Target: Eyes Only)")
     is_dual_scan = (scan_target == "🧬 Comprehensive Dual Scan (Face, Eyes & Skin)")
 
-    input_mode = st.radio("Capture Source", ["Webcam Scanner", "File Upload"], horizontal=True)
+    src_opts = ["Webcam Scanner", "File Upload", "Sample Fundus (AutoMorph)"] if is_eye_scan else ["Webcam Scanner", "File Upload"]
+    input_mode = st.radio("Capture Source", src_opts, horizontal=True)
     captured_image = None
+    sample_fundus_pil = None
     if input_mode == "Webcam Scanner":
         cam_label = "👁️ Look Directly at Camera (Both Eyes Open & Well-Lit — Auto-Crops Eyes Only)" if is_eye_scan else "Scan Face / Skin Region"
         captured_image = st.camera_input(cam_label)
         if is_eye_scan:
             st.info(
-                "🎯 **Strict Bilateral Eye-Only Isolation Active:** Look straight at the camera with **both eyes** clearly visible. "
-                "The OpenCV YuNet detector automatically crops **ONLY Left Eye (OS) & Right Eye (OD)** — face, cheeks, forehead, and background are completely stripped."
+                "🎯 **Strict Bilateral Eye-Only Isolation + External-to-Internal Bridge Active:** Look straight at the camera with **both eyes** visible. "
+                "OpenCV YuNet strips face/background and isolates **OD & OS**, then **RITnet (MIT ONNX)** segments Sclera/Iris/Pupil to screen Leukocoria, Hirschberg alignment, Scleral Icterus, Corneal Arcus & Vascular tone."
             )
+            with st.expander("🔭 Seeing Inside the Retina With an External Webcam (Optical Physics & 20D Adapter Guide)", expanded=False):
+                st.markdown(
+                    "- **Bare External Webcam (Automatic):** A standard lens cannot photograph the back retina without coaxial light — instead, our engine runs **RITnet ONNX** + 6 peer-reviewed external-to-internal biomarkers (*Babenko et al. Nature BME 2022 / Lancet Digital Health 2023; CRADLE Leukocoria; BiliScreen; Hirschberg*).\n"
+                    "- **Coaxial 20D Lens / Ophthalmoscope Clip (Auto-Switch):** Hold a **20D condensing lens** or smartphone ophthalmoscope clip (*Peek Retina / D-EYE / oDocs*) coaxially in front of your camera (or select **Sample Fundus (AutoMorph)** above). The app automatically detects a retinal fundus view and activates **Moorfields/UCL AutoMorph v2 ONNX** for real neural Optic Disc/Cup (`vCDR`) and Retinal Vessel Tree segmentation."
+                )
+    elif input_mode == "Sample Fundus (AutoMorph)":
+        _sample_fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clinical_real_assets", "real_clinical_fundus.jpg")
+        if os.path.exists(_sample_fp):
+            sample_fundus_pil = Image.open(_sample_fp).convert("RGB")
+            st.info("🔬 **Loaded Verified Real Clinical Fundus Scan** — Click **Run** below to execute **Moorfields/UCL AutoMorph v2 ONNX** (Optic Disc/Cup W-Net x8 + Retinal Vessel U-Net) live!")
+        else:
+            st.warning("Sample fundus asset not found. Please upload a fundus image under File Upload.")
     else:
         up_lbl = "Upload Eye Photo, Frontal Portrait (Auto-Crops Both Eyes), Color Fundus, or DICOM (.dcm)" if is_eye_scan else "Upload Medical Image (JPG, PNG, or DICOM .dcm)"
         captured_image = st.file_uploader(up_lbl, type=["jpg", "jpeg", "png", "dcm"])
 
-    if captured_image:
-        if getattr(captured_image, "name", "").lower().endswith(".dcm"):
+    if captured_image or sample_fundus_pil is not None:
+        if sample_fundus_pil is not None:
+            img = sample_fundus_pil
+        elif getattr(captured_image, "name", "").lower().endswith(".dcm"):
             try:
                 import hospital_clinical_integrations as hci
                 img, dcm_meta = hci.parse_dicom_file(captured_image)
@@ -6649,6 +6694,26 @@ with col1:
                             except Exception:
                                 pass
 
+                            # Run Imported GitHub/HF ONNX Deep Learning Suites:
+                            # - Anterior External Eyes -> RITnet (MIT) + 6-Biomarker External-to-Internal Ocular Bridge
+                            # - Posterior Retinal Fundus / Coaxial 20D Adapter -> Moorfields/UCL AutoMorph v2 (Apache-2.0)
+                            e2i_res = None
+                            automorph_res = None
+                            final_cdr_val = bilat_res["cdr_val"]
+                            am_vessel_density = 0.0
+                            try:
+                                import external_to_internal_ocular_engine as e2i_eng
+                                if is_ant:
+                                    e2i_res = e2i_eng.analyze_bilateral_external_to_internal(left_eye_rgb, right_eye_rgb)
+                                else:
+                                    automorph_res = e2i_eng.analyze_fundus_automorph_onnx(left_eye_rgb)
+                                    if automorph_res.get("disc_cup_active") and automorph_res.get("vcdr", 0.0) > 0.0:
+                                        final_cdr_val = float(automorph_res["vcdr"])
+                                    if automorph_res.get("vessel_active"):
+                                        am_vessel_density = float(automorph_res.get("vessel_density_pct", 0.0))
+                            except Exception:
+                                pass
+
                             clinical_data = {
                                 "is_eye_scan": True,
                                 "eye_detected": True,
@@ -6673,6 +6738,9 @@ with col1:
                                 "right_eye_ai": bilat_res["right_eye_ai"],
                                 "onc_res": onc_res_os,
                                 "onc_res_od": onc_res_od,
+                                "e2i_res": e2i_res,
+                                "automorph_res": automorph_res,
+                                "vessel_density_pct": am_vessel_density,
                                 "sclera_redness_pct": sclera_red,
                                 "left_sclera_redness_pct": float(st.session_state.get("latest_left_redness", sclera_red)),
                                 "right_sclera_redness_pct": float(st.session_state.get("latest_right_redness", sclera_red)),
@@ -6681,7 +6749,7 @@ with col1:
                                 "right_pupil_ratio": right_p,
                                 "anisocoria_delta": ani_delta,
                                 "eye_posture": eye_posture,
-                                "cdr_val": bilat_res["cdr_val"],
+                                "cdr_val": final_cdr_val,
                                 "dr_hem_count": bilat_res["dr_hem_count"],
                                 "dr_stage": bilat_res["dr_stage"],
                                 "cataract_grade": bilat_res["cataract_grade"],
@@ -7528,6 +7596,104 @@ if 'diagnosis' in st.session_state:
                 st.image(left_eye_arr, caption="Real Left Eye (OS) — Isolated & Horizontally Leveled", use_container_width=True)
         elif left_eye_arr is not None:
             st.image(left_eye_arr, caption="Isolated Single-Eye Clinical Scan (Monocular Input)", width=460)
+
+        # ---- EXTERNAL-TO-INTERNAL OCULAR BRIDGE (RITnet MIT ONNX) & AUTOMORPH v2 ONNX ----
+        try:
+            import external_to_internal_ocular_engine as e2i_tab
+            from eye_hd_quality_gate import classify_ocular_modality as _cls_mod_tab
+            _tab_target_arr = left_eye_arr if left_eye_arr is not None else np.array(active_img.convert("RGB"))
+            _tab_mod = _cls_mod_tab(cv2.cvtColor(_tab_target_arr, cv2.COLOR_RGB2BGR))
+            _tab_is_ant = (_tab_mod == "ANTERIOR_WEBCAM_EYE")
+
+            if _tab_is_ant:
+                e2i_data = cd.get("e2i_res")
+                if not isinstance(e2i_data, dict) or not e2i_data.get("success"):
+                    e2i_data = e2i_tab.analyze_bilateral_external_to_internal(left_eye_arr, right_eye_arr)
+                if e2i_data and e2i_data.get("success"):
+                    with st.container(border=True):
+                        st.markdown("#### 🔭 External-to-Internal Ocular & Systemic Optical Bridge (RITnet MIT ONNX)")
+                        st.caption(
+                            "Optical Physics Notice: A bare webcam cannot directly photograph the deep posterior retina without coaxial 20D/ophthalmoscope optics. "
+                            "Instead, grounded in peer-reviewed external-eye research (Babenko et al., Nature BME 2022 & Lancet Digital Health 2023; CRADLE Leukocoria; BiliScreen; Hirschberg), "
+                            "the imported **RITnet DenseNet2D CNN (github.com/AayushKrChaudhary/RITnet, MIT)** segments Sclera, Iris, and Pupil on both eyes to screen 6 optically verifiable internal & systemic signals."
+                        )
+                        od_e2i = e2i_data.get("od")
+                        os_e2i = e2i_data.get("os")
+                        if od_e2i is not None and os_e2i is not None:
+                            rc_o1, rc_o2 = st.columns(2)
+                            with rc_o1:
+                                st.image(od_e2i["overlay_rgb"], caption=f"Right Eye (OD) — RITnet Sclera/Iris/Pupil Map ({od_e2i['segmentation_time_ms']} ms)", use_container_width=True)
+                            with rc_o2:
+                                st.image(os_e2i["overlay_rgb"], caption=f"Left Eye (OS) — RITnet Sclera/Iris/Pupil Map ({os_e2i['segmentation_time_ms']} ms)", use_container_width=True)
+                        else:
+                            _one_e = od_e2i if od_e2i is not None else os_e2i
+                            if _one_e is not None:
+                                st.image(_one_e["overlay_rgb"], caption=f"{_one_e['eye_label']} — RITnet Neural Anatomy Map", width=440)
+
+                        em1, em2, em3 = st.columns(3)
+                        with em1:
+                            st.metric("Intraocular Media Clarity", f"{e2i_data['mean_media_clarity_pct']:.1f}%")
+                            st.caption(f"Leukocoria Reflex: {e2i_data['max_leukocoria_pct']:.1f}% ({(od_e2i or os_e2i)['leukocoria_risk']})")
+                        with em2:
+                            st.metric("Scleral Icterus (Bilirubin)", f"{e2i_data['mean_icterus_pct']:.1f}%")
+                            st.caption((od_e2i or os_e2i)["icterus_status"])
+                        with em3:
+                            st.metric("Limbal Corneal Arcus", f"{e2i_data['max_arcus_pct']:.1f}%")
+                            st.caption((od_e2i or os_e2i)["arcus_status"])
+
+                        em4, em5, em6 = st.columns(3)
+                        with em4:
+                            _pi_txt = (
+                                f"OD {od_e2i['pupil_iris_ratio']:.2f} / OS {os_e2i['pupil_iris_ratio']:.2f}"
+                                if (od_e2i and os_e2i) else f"{(od_e2i or os_e2i)['pupil_iris_ratio']:.2f}"
+                            )
+                            st.metric("Pupil-to-Iris Ratio", _pi_txt)
+                            st.caption(e2i_data["neuro_symmetry_status"])
+                        with em5:
+                            st.metric("Hirschberg Strabismus", "Evaluated" if ("Centered" in e2i_data["bilateral_hirschberg_status"] or "Asymmetric" in e2i_data["bilateral_hirschberg_status"]) else "Diffuse Light")
+                            st.caption(e2i_data["bilateral_hirschberg_status"])
+                        with em6:
+                            st.metric("RITnet Scleral Hyperemia", f"{e2i_data['mean_scleral_hyperemia_pct']:.1f}%")
+                            st.caption("Measured strictly inside neural sclera mask (anemia pallor requires everted lower eyelid)")
+
+                        for _al in e2i_data.get("clinical_alerts", []):
+                            st.info(f"📋 **External-to-Internal Optical Synthesis:** {_al}")
+            else:
+                am_data = cd.get("automorph_res")
+                if not isinstance(am_data, dict) or not am_data.get("success"):
+                    am_data = e2i_tab.analyze_fundus_automorph_onnx(_tab_target_arr)
+                if am_data and am_data.get("success"):
+                    with st.container(border=True):
+                        st.markdown("#### 🔬 Live Moorfields/UCL AutoMorph v2 Deep Learning ONNX Retinal Analysis (Apache-2.0)")
+                        st.caption(
+                            f"Imported directly from **github.com/rmaphoh/AutoMorph** & **Retinal-Research/AutoMorph-v2** "
+                            f"(Optic Disc/Cup W-Net x8 + Binary Retinal Vessel U-Net · Executed on CPU in {am_data['time_ms']:.0f} ms)."
+                        )
+                        ac1, ac2, ac3 = st.columns(3)
+                        with ac1:
+                            st.image(am_data["disc_cup_overlay_rgb"], caption="1. AutoMorph W-Net x8 — Optic Disc & Cup", use_container_width=True)
+                        with ac2:
+                            st.image(am_data["vessel_overlay_rgb"], caption="2. AutoMorph U-Net — Retinal Vessel Tree", use_container_width=True)
+                        with ac3:
+                            st.image(am_data["composite_overlay_rgb"], caption="3. Combined Disc/Cup + Vascular Composite", use_container_width=True)
+
+                        am_m1, am_m2, am_m3, am_m4 = st.columns(4)
+                        with am_m1:
+                            st.metric("Vertical CDR (vCDR)", f"{am_data['vcdr']:.3f}")
+                        with am_m2:
+                            st.metric("Horizontal CDR (hCDR)", f"{am_data['hcdr']:.3f}")
+                        with am_m3:
+                            st.metric("Neuroretinal Rim Ratio", f"{am_data['rim_ratio']:.3f}")
+                        with am_m4:
+                            st.metric("Retinal Vessel Density", f"{am_data['vessel_density_pct']:.2f}%")
+                        st.success(f"🩺 **AutoMorph Optic Disc Assessment:** {am_data['glaucoma_tier']}")
+
+            with st.expander("🐙 Verified Open-Source GitHub & Hugging Face Models Loaded Live", expanded=False):
+                import pandas as _pd_reg
+                _reg_df = _pd_reg.DataFrame(e2i_tab.get_open_source_model_registry())
+                st.dataframe(_reg_df, use_container_width=True, hide_index=True)
+        except Exception as _e2i_ui_err:
+            st.warning(f"Open-source ONNX ocular suite notice: {_e2i_ui_err}")
 
         # Optical Spectral Filtering & Hospital Educational Reference Studio
         with st.container(border=True):
