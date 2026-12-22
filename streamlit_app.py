@@ -341,7 +341,9 @@ st.markdown("""
     .block-container {
         padding-top: 2rem !important;
         padding-bottom: 2.5rem !important;
-        max-width: 1380px !important;
+        padding-left: 1.5rem !important;
+        padding-right: 1.5rem !important;
+        max-width: 1480px !important;
     }
     h1 {
         color: #00d2ff !important;
@@ -375,13 +377,27 @@ st.markdown("""
         background: linear-gradient(135deg, #0099cc 0%, #2b6cb0 100%);
         color: #ffffff !important;
         border: 1px solid rgba(0, 210, 255, 0.35);
-        padding: 0.55rem 1.2rem;
+        padding: 0.55rem 0.9rem;
         border-radius: 9px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         line-height: 1.3;
         transition: all 0.2s ease;
         width: 100%;
+        height: auto !important;
+        min-height: 2.55rem !important;
+        white-space: normal !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+    }
+    .stButton>button p, .stDownloadButton>button p,
+    .stButton>button div, .stDownloadButton>button div {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+        line-height: 1.3 !important;
     }
     .stButton>button:hover, .stDownloadButton>button:hover {
         transform: translateY(-1px);
@@ -406,12 +422,14 @@ st.markdown("""
     .report-card p {
         margin: 0.32rem 0 !important;
         line-height: 1.5 !important;
-        font-size: 0.92rem;
+        font-size: 0.9rem;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
     }
     .kv-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px 16px;
+        gap: 8px 14px;
         margin-top: 8px;
     }
     .kv-item {
@@ -421,19 +439,21 @@ st.markdown("""
         padding: 8px 11px;
     }
     .kv-label {
-        font-size: 0.74rem;
+        font-size: 0.72rem;
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: #8ab4d8;
         display: block;
         margin-bottom: 2px;
+        word-break: normal !important;
     }
     .kv-val {
-        font-size: 0.95rem;
+        font-size: 0.92rem;
         font-weight: 700;
         color: #f4f9ff;
-        line-height: 1.3;
-        word-break: break-word;
+        line-height: 1.32;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
     }
     .clinical-badge {
         display: inline-block;
@@ -471,20 +491,30 @@ st.markdown("""
         flex-direction: column;
         justify-content: center;
     }
-    [data-testid="stMetricLabel"] {
+    [data-testid="stMetricLabel"],
+    [data-testid="stMetricLabel"] p,
+    [data-testid="stMetricLabel"] div {
         color: #7ccfff !important;
         font-size: 0.78rem !important;
         font-weight: 600 !important;
         white-space: normal !important;
-        line-height: 1.25 !important;
-    }
-    [data-testid="stMetricValue"] {
-        color: #ffffff !important;
-        font-size: 1.12rem !important;
-        font-weight: 700 !important;
-        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: normal !important;
         overflow-wrap: break-word !important;
         line-height: 1.25 !important;
+    }
+    [data-testid="stMetricValue"],
+    [data-testid="stMetricValue"] > div {
+        color: #ffffff !important;
+        font-size: 1.02rem !important;
+        font-weight: 700 !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: normal !important;
+        overflow-wrap: break-word !important;
+        line-height: 1.28 !important;
     }
     [data-testid="stMetricDelta"] {
         font-size: 0.76rem !important;
@@ -4163,7 +4193,7 @@ def generate_clinical_pdf(name, age, prediction, clinical_data, age_focus,
         p_d_roc = roc_derm_file if (roc_derm_file and os.path.exists(roc_derm_file)) else p_d_cam
 
         pdf.set_xy(10, 25)
-        pdf.set_fill_color(*bg_Diagnostic) if 'bg_Diagnostic' in locals() else pdf.set_fill_color(*bg_diagnostic)
+        pdf.set_fill_color(*(bg_Diagnostic if 'bg_Diagnostic' in locals() else bg_diagnostic))
         pdf.set_text_color(*text_diagnostic)
         pdf.set_font("Helvetica", 'B', 8.3)
         pdf.cell(190, 5.8, fit_pdf_text(pdf, " [ 1. PATIENT SKIN SCAN + OPTICAL LESION MAP + CONTRAST SALIENCY + VALIDATION ROC ]", 190), ln=1, fill=True)
@@ -4961,11 +4991,11 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*bg_hdr)
         pdf.rect(7, 7, 196, 18, 'F')
         pdf.set_xy(7, 9)
-        pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
+        pdf.set_text_color(*( (0, 225, 255) if theme != "Apothecary Earth" else (245, 235, 215) ))
         pdf.set_font("Helvetica", 'B', 8.8)
         pdf.cell(196, 6.5, fit_pdf_text(pdf, "VISION-AI | CLINICAL OPHTHALMOLOGY & BILATERAL OCULAR SCREENING REPORT", 196), align='C', ln=1)
         pdf.set_font("Helvetica", 'I', 7.2)
-        pdf.set_text_color(215, 235, 255) if theme != "Apothecary Earth" else pdf.set_text_color(215, 195, 170)
+        pdf.set_text_color(*( (215, 235, 255) if theme != "Apothecary Earth" else (215, 195, 170) ))
         pdf.cell(196, 5.0, fit_pdf_text(pdf, f"PATIENT: {name.upper()} | AGE: {age} | IQA: {qa_score:.1f}% | 7-MODEL ENSEMBLE AUROC: 0.927 | TEST ACC: 74.5%", 196), align='C', ln=1)
 
         from eye_hd_quality_gate import classify_ocular_modality
@@ -5200,7 +5230,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*bg_hdr)
         pdf.rect(7, 7, 196, 15, 'F')
         pdf.set_xy(10, 10)
-        pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
+        pdf.set_text_color(*( (0, 225, 255) if theme != "Apothecary Earth" else (245, 235, 215) ))
         pdf.set_font("Helvetica", 'B', 11.5)
         pdf.cell(0, 7, f"VISION-AI | BILATERAL BIOMETRICS, 12 BIOMARKERS & SCREENINGS - {name.upper()}", align='C', ln=1)
 
@@ -5440,7 +5470,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*bg_hdr)
         pdf.rect(7, 7, 196, 15, 'F')
         pdf.set_xy(10, 10)
-        pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
+        pdf.set_text_color(*( (0, 225, 255) if theme != "Apothecary Earth" else (245, 235, 215) ))
         pdf.set_font("Helvetica", 'B', 11.0)
         pdf.cell(0, 7, f"VISION-AI | REAL VALIDATION METRICS, UNCERTAINTY & CLINICAL PROTOCOL - {name.upper()}", align='C', ln=1)
 
@@ -5538,7 +5568,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_fill_color(*bg_hdr)
         pdf.rect(7, 7, 196, 14, 'F')
         pdf.set_xy(10, 10)
-        pdf.set_text_color(0, 225, 255) if theme != "Apothecary Earth" else pdf.set_text_color(245, 235, 215)
+        pdf.set_text_color(*( (0, 225, 255) if theme != "Apothecary Earth" else (245, 235, 215) ))
         pdf.set_font("Helvetica", 'B', 10.5)
         pdf.cell(0, 6, f"VISION-AI | PEER-REVIEWED SCIENTIFIC LITERATURE & ORIGINAL REFERENCES - {name.upper()}", align='C', ln=1)
 
@@ -6523,7 +6553,7 @@ with col1:
                         h_hex = ref_hex.lstrip('#')
                         custom_ref_rgb = tuple(int(h_hex[i:i+2], 16) for i in (0, 2, 4))
 
-            run_btn_txt = "🔬 RUN BILATERAL EYE & OCULAR ANALYSIS (Both Eyes OS & OD)" if is_eye_scan else "🔬 RUN FULL CLINICAL ANALYSIS"
+            run_btn_txt = "🔬 Run Bilateral Eye Analysis (OD & OS)" if is_eye_scan else "🔬 Run Full Clinical Analysis"
             if st.button(run_btn_txt, use_container_width=True):
                 with st.spinner("⚕️ Running Clinical Analysis..."):
                     processed_img = img
@@ -7009,7 +7039,7 @@ with col2:
                         eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
                     ))
                     st.download_button(
-                        "🍀 Patient Eye Report (PDF)",
+                        "🍀 Patient Eye PDF",
                         data=pat_pdf_quick,
                         file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}.pdf",
                         mime="application/pdf",
@@ -7025,7 +7055,7 @@ with col2:
                         eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
                     ))
                     st.download_button(
-                        "👨‍⚕️ Doctor Eye Report (PDF)",
+                        "👨‍⚕️ Doctor Eye PDF",
                         data=doc_pdf_quick,
                         file_name=f"Doctor_Eye_Report_{patient_name.replace(' ','_')}.pdf",
                         mime="application/pdf",
