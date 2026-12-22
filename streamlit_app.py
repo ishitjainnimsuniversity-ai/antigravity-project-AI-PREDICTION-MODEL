@@ -490,10 +490,11 @@ st.markdown("""
         display: flex;
         flex-direction: column;
         justify-content: center;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
     }
     [data-testid="stMetricLabel"],
-    [data-testid="stMetricLabel"] p,
-    [data-testid="stMetricLabel"] div {
+    [data-testid="stMetricLabel"] * {
         color: #7ccfff !important;
         font-size: 0.78rem !important;
         font-weight: 600 !important;
@@ -505,9 +506,9 @@ st.markdown("""
         line-height: 1.25 !important;
     }
     [data-testid="stMetricValue"],
-    [data-testid="stMetricValue"] > div {
+    [data-testid="stMetricValue"] * {
         color: #ffffff !important;
-        font-size: 1.02rem !important;
+        font-size: 0.98rem !important;
         font-weight: 700 !important;
         white-space: normal !important;
         overflow: visible !important;
@@ -515,6 +516,7 @@ st.markdown("""
         word-break: normal !important;
         overflow-wrap: break-word !important;
         line-height: 1.28 !important;
+        max-width: 100% !important;
     }
     [data-testid="stMetricDelta"] {
         font-size: 0.76rem !important;
