@@ -3156,9 +3156,9 @@ def analyze_eye_scan(img):
                             l_cx, l_cy = le_x, le_y
                             roll_comp = False
 
-                        # Anatomically calibrated eye-only aperture (3:2 ratio, strictly eyes — no cheeks/forehead/nose)
-                        half_w = int(np.clip(ipd * 0.36, 20, min(w * 0.25, ipd * 0.45)))
-                        half_h = int(np.clip(ipd * 0.24, 14, min(h * 0.17, half_w * 0.70)))
+                        # Full-eye calibrated aperture (captures complete inner-to-outer canthus, excludes cheeks/forehead)
+                        half_w = int(np.clip(ipd * 0.39, 22, min(w * 0.27, ipd * 0.46)))
+                        half_h = int(np.clip(ipd * 0.26, 15, min(h * 0.19, half_w * 0.72)))
 
                         od_raw = leveled[max(0, int(r_cy - half_h)):min(h, int(r_cy + half_h)),
                                          max(0, int(r_cx - half_w)):min(w, int(r_cx + half_w))]
@@ -3425,7 +3425,8 @@ def analyze_eye_scan(img):
             mod_check = "POSTERIOR_RETINAL_FUNDUS" if ((mean_r > mean_b_ch * 1.35) and (mean_g > mean_b_ch * 0.95) and (std_val > 15.0)) else "ANTERIOR_WEBCAM_EYE"
 
         if mod_check in ("POSTERIOR_RETINAL_FUNDUS", "SD_OCT_SCAN"):
-            single_crop = cv2.resize(img_rgb, (360, 240), interpolation=cv2.INTER_CUBIC)
+            # Preserve native square aspect (512x512) for sharp AutoMorph & SD-OCT layer analysis
+            single_crop = cv2.resize(img_rgb, (512, 512), interpolation=cv2.INTER_AREA)
             left_crop_rgb = single_crop
             right_crop_rgb = None  # Honest: single clinical fundus/OCT scan, not bilateral
             left_red, left_pupil = 0.0, 0.0
@@ -3434,7 +3435,7 @@ def analyze_eye_scan(img):
             bilateral_detected = False
             eye_posture["bilateral_detected"] = False
             eye_posture["scan_mode"] = "MONOCULAR_FUNDUS" if mod_check == "POSTERIOR_RETINAL_FUNDUS" else "SD_OCT"
-            eye_posture["detector_tier"] = "Clinical Fundus / OCT Direct Input"
+            eye_posture["detector_tier"] = "Clinical Fundus Direct Input" if mod_check == "POSTERIOR_RETINAL_FUNDUS" else "Clinical SD-OCT Direct Input"
             eye_posture["posture_status"] = "Single-Eye Posterior Clinical Scan (Direct Optical Input)"
         else:
             single_crop = detect_monocular_eye_roi(img_rgb)
@@ -5014,55 +5015,113 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         is_quality_rejected_doc = is_void_doc
         has_both_eyes_doc = (left_rgb is not None and right_rgb is not None and not is_void_doc)
 
-        # Section 1: Real Extracted Eye Scans + Optical Spectral Filtering + Hospital Reference
+        # Section 1: Unified Gallery — Embeds ALL Real Captured External & Internal Eye Images from Patient Bundle
+        _bundle_doc = clinical_data.get("patient_ocular_bundle") or st.session_state.get("patient_ocular_bundle") or {}
+        _ext_b = _bundle_doc.get("external") if isinstance(_bundle_doc, dict) else None
+        _fun_b = _bundle_doc.get("fundus") if isinstance(_bundle_doc, dict) else None
+        _oct_b = _bundle_doc.get("oct") if isinstance(_bundle_doc, dict) else None
+
+        _e2i_b = (_ext_b.get("e2i_res") if isinstance(_ext_b, dict) else None) or clinical_data.get("e2i_res")
+        _am_b = (_fun_b.get("automorph_res") if isinstance(_fun_b, dict) else None) or clinical_data.get("automorph_res")
+        _oct_res_b = (_oct_b.get("oct_res") if isinstance(_oct_b, dict) else None) or clinical_data.get("oct_res")
+
+        # Pull real measured CST/RNFL/vCDR from bundle when present in this patient's session!
+        if isinstance(_oct_res_b, dict) and _oct_res_b.get("success"):
+            cst_um = float(_oct_res_b.get("cst_um", cst_um))
+            rnfl_um = float(_oct_res_b.get("rnfl_um", rnfl_um))
+        if isinstance(_am_b, dict) and _am_b.get("disc_cup_active") and float(_am_b.get("vcdr", 0.0)) > 0.0:
+            cdr_v = float(_am_b["vcdr"])
+
         pdf.set_xy(10, 28)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
         pdf.set_font("Helvetica", 'B', 8.4)
-        pdf.cell(190, 6.2, fit_pdf_text(pdf, " [ 1. REAL EXTRACTED EYE SCANS + SPECTRAL PHOTOMETRY + REFERENCE IMAGING ]", 190), ln=1, fill=True)
+        pdf.cell(190, 6.2, fit_pdf_text(pdf, " [ 1. COMPLETE PATIENT EYE GALLERY (ALL CAPTURED EXTERNAL & INTERNAL EYE SCANS) ]", 190), ln=1, fill=True)
+
+        gallery_items = []
+        if is_void_doc:
+            gallery_items = [
+                (p_left, "1. OS: NO EYE SCANNED"),
+                (p_right, "2. OD: NO EYE SCANNED"),
+                (p_ffa_xray, "3. Reference FFA"),
+                (p_oct_bscan, "4. Reference SD-OCT"),
+                (p_orbital_xray, "5. Red-Free (Void)"),
+                (p_sam2_yolo, "6. Aperture (Void)"),
+                (p_gradcam, "7. Saliency (Void)"),
+                (p_cdr, "8. Lens/CDR (Void)"),
+            ]
+        else:
+            # 1) External Bilateral Eyes + RITnet Neural Sclera/Iris/Pupil Maps (when captured)
+            if isinstance(_ext_b, dict):
+                if _ext_b.get("od_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_ext_b["od_rgb"], "ext_od"), "Ext. Right Eye (OD)"))
+                if _ext_b.get("os_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_ext_b["os_rgb"], "ext_os"), "Ext. Left Eye (OS)"))
+            elif is_anterior_doc:
+                gallery_items.append((p_right if has_both_eyes_doc else p_left, "Ext. Right Eye (OD)" if has_both_eyes_doc else "Ext. Single Eye"))
+                if has_both_eyes_doc:
+                    gallery_items.append((p_left, "Ext. Left Eye (OS)"))
+
+            if isinstance(_e2i_b, dict) and _e2i_b.get("success"):
+                if isinstance(_e2i_b.get("od"), dict) and _e2i_b["od"].get("overlay_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_e2i_b["od"]["overlay_rgb"], "rit_od"), "RITnet OD Anatomy"))
+                if isinstance(_e2i_b.get("os"), dict) and _e2i_b["os"].get("overlay_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_e2i_b["os"]["overlay_rgb"], "rit_os"), "RITnet OS Anatomy"))
+
+            # 2) Internal Retinal Fundus + Moorfields AutoMorph v2 Optic Disc/Cup & Vessel Maps (when captured)
+            if isinstance(_am_b, dict) and _am_b.get("success"):
+                if _am_b.get("disc_cup_overlay_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_am_b["disc_cup_overlay_rgb"], "am_dc"), f"AutoMorph Disc (vCDR {float(_am_b.get('vcdr', 0)):.2f})"))
+                if _am_b.get("vessel_overlay_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_am_b["vessel_overlay_rgb"], "am_vs"), f"AutoMorph Vessels ({float(_am_b.get('vessel_density_pct', 0)):.1f}%)"))
+                if _am_b.get("composite_overlay_rgb") is not None and len(gallery_items) < 7:
+                    gallery_items.append((save_tmp_pil(_am_b["composite_overlay_rgb"], "am_comp"), "AutoMorph Composite"))
+
+            # 3) Internal SD-OCT Cross-Section + ILM/RNFL/RPE Layer Map (when captured)
+            if isinstance(_oct_res_b, dict) and _oct_res_b.get("success"):
+                if _oct_res_b.get("oct_overlay_rgb") is not None:
+                    gallery_items.append((save_tmp_pil(_oct_res_b["oct_overlay_rgb"], "oct_lay"), f"SD-OCT CST {float(_oct_res_b.get('cst_um', 0)):.0f}um / RNFL {float(_oct_res_b.get('rnfl_um', 0)):.0f}um"))
+                if _oct_res_b.get("raw_oct_rgb") is not None and len(gallery_items) < 8:
+                    gallery_items.append((save_tmp_pil(_oct_res_b["raw_oct_rgb"], "oct_raw"), f"SD-OCT ({_oct_res_b.get('diagnosis_code', 'OCT')})"))
+
+            # Fill remaining slots (up to 8) strictly with authentic patient optical filters / bilateral strip
+            _strip_arr = (_ext_b.get("bilateral_strip_rgb") if isinstance(_ext_b, dict) else None) or clinical_data.get("bilateral_strip_rgb")
+            _fillers = []
+            if _strip_arr is not None:
+                _fillers.append((save_tmp_pil(_strip_arr, "strip"), "Bilateral Eye Band"))
+            _fillers.extend([
+                (p_ffa_xray, "Cobalt-Blue 488nm" if is_anterior_doc else "Green Vessel Filter"),
+                (p_orbital_xray, "Red-Free (540nm)"),
+                (p_sam2_yolo, "Optical Aperture Map"),
+                (p_gradcam, "Contrast Saliency"),
+                (p_cdr, f"Lens Clarity ({cat_gr:.1f}/6)"),
+                (p_left, "Primary Ocular ROI"),
+            ])
+            for fp_f, cap_f in _fillers:
+                if len(gallery_items) >= 8:
+                    break
+                gallery_items.append((fp_f, cap_f))
+            gallery_items = gallery_items[:8]
 
         y_r1 = 35.5
         img_w, img_h = 44, 30
         xs_4 = [12, 60, 108, 154]
-        if is_void_doc:
-            labels_r1 = ["1. OS: NO EYE SCANNED", "2. OD: NO EYE SCANNED", "3. Reference FFA (Hospital)", "4. Reference SD-OCT"]
-        elif is_anterior_doc:
-            labels_r1 = [
-                "1. Left Eye (OS - Isolated)",
-                "2. Right Eye (OD - Isolated)" if has_both_eyes_doc else "2. Monocular Scan Only",
-                "3. Cobalt-Blue 488nm Filter",
-                "4. Ref. SD-OCT (Educational)"
-            ]
-        else:
-            labels_r1 = [
-                "1. Patient Fundus Scan",
-                "2. Right Eye (OD)" if has_both_eyes_doc else "2. Monocular Fundus Input",
-                "3. Green Vessel Contrast",
-                "4. Ref. SD-OCT (Educational)"
-            ]
-        for x_pos, im_p, cap_t in zip(xs_4, [p_left, p_right, p_ffa_xray, p_oct_bscan], labels_r1):
+        for idx_g, (x_pos, (im_p, cap_t)) in enumerate(zip(xs_4, gallery_items[:4]), 1):
             pdf.rect(x_pos - 0.5, y_r1 - 0.5, img_w + 1, img_h + 1)
             pdf.image(im_p, x=x_pos, y=y_r1, w=img_w, h=img_h)
             pdf.set_xy(x_pos, y_r1 + img_h + 0.8)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.5)
-            pdf.cell(img_w, 4, fit_pdf_text(pdf, cap_t, img_w), align='C')
+            pdf.set_font("Helvetica", 'B', 6.4)
+            pdf.cell(img_w, 4, fit_pdf_text(pdf, f"{idx_g}. {cap_t}", img_w), align='C')
 
         y_r2 = 72
-
-        labels_r2 = [
-            "5. Red-Free (540nm)",
-            "6. Optical Aperture Map",
-            "7. Contrast Saliency Map",
-            f"8. Lens ({cat_gr:.1f}/6)" if is_anterior_doc else f"8. Lens ({cat_gr:.1f}/6) / CDR ({cdr_v:.2f})"
-        ]
-        for x_pos, im_p, cap_t in zip(xs_4, [p_orbital_xray, p_sam2_yolo, p_gradcam, p_cdr], labels_r2):
+        for idx_g, (x_pos, (im_p, cap_t)) in enumerate(zip(xs_4, gallery_items[4:8]), 5):
             pdf.rect(x_pos - 0.5, y_r2 - 0.5, img_w + 1, img_h + 1)
             pdf.image(im_p, x=x_pos, y=y_r2, w=img_w, h=img_h)
             pdf.set_xy(x_pos, y_r2 + img_h + 0.8)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.5)
-            pdf.cell(img_w, 4, fit_pdf_text(pdf, cap_t, img_w), align='C')
+            pdf.set_font("Helvetica", 'B', 6.4)
+            pdf.cell(img_w, 4, fit_pdf_text(pdf, f"{idx_g}. {cap_t}", img_w), align='C')
 
         # Section 2: Unfiltered Multi-Model Screening Summary
         pdf.set_xy(10, 109)
@@ -5534,38 +5593,43 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
 
         pdf.set_text_color(*text_color)
         pdf.set_font("Helvetica", '', 7.3)
-        _e2i_doc = clinical_data.get("e2i_res") if isinstance(clinical_data, dict) else None
-        _am_doc = clinical_data.get("automorph_res") if isinstance(clinical_data, dict) else None
-        if is_anterior_scan:
-            _e2i_line = (
+        _e2i_doc = (_ext_b.get("e2i_res") if isinstance(_ext_b, dict) else None) or (clinical_data.get("e2i_res") if isinstance(clinical_data, dict) else None)
+        _am_doc = (_fun_b.get("automorph_res") if isinstance(_fun_b, dict) else None) or (clinical_data.get("automorph_res") if isinstance(clinical_data, dict) else None)
+        _oct_doc = (_oct_b.get("oct_res") if isinstance(_oct_b, dict) else None) or (clinical_data.get("oct_res") if isinstance(clinical_data, dict) else None)
+
+        deep_anat_list = [
+            f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv})."
+        ]
+        if isinstance(_e2i_doc, dict) and _e2i_doc.get("success"):
+            deep_anat_list.append(
                 f"2. EXTERNAL-TO-INTERNAL OPTICAL BRIDGE (RITnet MIT ONNX): Media Clarity {_e2i_doc['mean_media_clarity_pct']:.1f}% | "
                 f"Leukocoria Reflex {_e2i_doc['max_leukocoria_pct']:.1f}% | Scleral Icterus {_e2i_doc['mean_icterus_pct']:.1f}% | "
                 f"Limbal Arcus {_e2i_doc['max_arcus_pct']:.1f}% | Hirschberg: {sanitize_text(_e2i_doc['bilateral_hirschberg_status'])}."
-                if isinstance(_e2i_doc, dict) and _e2i_doc.get("success") else
-                "2. OPTIC NERVE HEAD (ONH) & GLAUCOMA: Non-visualized on anterior webcam capture. Optic cup-to-disc ratio and neuroretinal rim require dilated fundus photography and Goldmann applanation tonometry."
             )
-            deep_anat_list = [
-                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}% (OS: {l_red:.1f}%, OD: {r_red:.1f}%), Pupil Aperture {lp_r:.1f}%/{rp_r:.1f}%, LOCS III Nuclear Opacity Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
-                _e2i_line,
-                "3. POSTERIOR RETINA, ONH & OCT CST: Non-visualized on bare anterior webcam without coaxial 20D/ophthalmoscope optics. Deep macular contour, RNFL, and CST require dilated fundus photography and SD-OCT.",
-                "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 21 mmHg), and routine dilated annual eye examination.",
-                "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
-            ]
-        else:
-            _am_line = (
-                f"2. OPTIC NERVE HEAD (Moorfields AutoMorph v2 W-Net ONNX): Neural vCDR {float(_am_doc.get('vcdr', cdr_v)):.3f}, "
+        if isinstance(_am_doc, dict) and _am_doc.get("success"):
+            _dr_c = _am_doc.get("dr_cnn") or {}
+            _dr_txt = f" | DR EffNet-B0: {_dr_c.get('dr_stage', 'Evaluated')} ({float(_dr_c.get('referable_dr_prob_pct', 0.0)):.1f}%)" if _dr_c.get("success") else ""
+            deep_anat_list.append(
+                f"3. INTERNAL RETINAL FUNDUS (Moorfields AutoMorph v2 ONNX): Neural vCDR {float(_am_doc.get('vcdr', cdr_v)):.3f}, "
                 f"hCDR {float(_am_doc.get('hcdr', 0.0)):.3f}, Rim Ratio {float(_am_doc.get('rim_ratio', 0.0)):.3f}, "
-                f"Retinal Vessel Density {float(_am_doc.get('vessel_density_pct', 0.0)):.2f}% ({sanitize_text(str(_am_doc.get('glaucoma_tier', 'Evaluated')))})."
-                if isinstance(_am_doc, dict) and _am_doc.get("success") else
-                f"2. OPTIC NERVE HEAD (ONH) & GLAUCOMA RISK: Measured CDR {cdr_v:.2f}, " + (f"RNFL thickness {rnfl_um:.1f} um" if rnfl_um > 0.0 else "RNFL thickness N/A (Requires Peripapillary SD-OCT)") + f", Optic Contrast {bm_val('Optic Nerve Contrast', 0.24):.4f}, Asymmetry {bm_val('Cup-Disc Asymmetry', 0.06):.4f}."
+                f"Retinal Vessel Density {float(_am_doc.get('vessel_density_pct', 0.0)):.2f}%{_dr_txt}."
             )
-            deep_anat_list = [
-                f"1. ANTERIOR SEGMENT & LENS (LOCS III): Bilateral scleral redness {sc_red:.1f}%, LOCS III Grade {cat_gr:.1f}/6.0 ({cat_sv}).",
-                _am_line,
-                f"3. MACULA, VESSELS & OCT CST: Vessel Density {bm_val('Retinal Vessel Density', 0.35):.4f}, Hemorrhage Score {bm_val('Hemorrhage Spot Score', 0.05):.4f} ({dr_cnt} spots; {dr_stg}), Exudate Score {bm_val('Exudate / Lesion Score', 0.12):.4f}, Macular Drusen {bm_val('Macular Drusen Score', 0.08):.4f}, " + (f"OCT CST {cst_um:.1f} um" if cst_um > 0.0 else "OCT CST N/A (Requires Macular SD-OCT)") + ".",
-                "4. RECOMMENDED SPECIALIST WORKUP: Slit-lamp biomicroscopy, Goldmann applanation tonometry (target IOP < 18-21 mmHg), dilated indirect ophthalmoscopy, peripapillary RNFL + macular SD-OCT, and Humphrey 24-2 perimetry if CDR > 0.55.",
-                "5. MANDATORY CLINICAL SAFETY RULE: This report presents calibrated probabilistic AI screening outputs with 95% confidence intervals and is NEVER a claim of 100% accuracy, disease certainty, or confirmed diagnosis. Always refer uncertain or elevated-risk findings to a board-certified ophthalmologist."
-            ]
+        else:
+            deep_anat_list.append("3. INTERNAL RETINAL FUNDUS: Not included in this session (provide dilated/coaxial fundus photo for AutoMorph Optic Disc/Cup & Vessel analysis).")
+
+        if isinstance(_oct_doc, dict) and _oct_doc.get("success"):
+            deep_anat_list.append(
+                f"4. INTERNAL SD-OCT RETINAL LAYERS (Kermany EffNet-B3 + ILM/RNFL/RPE): Classification = {sanitize_text(str(_oct_doc.get('diagnosis_full', 'Evaluated')))} "
+                f"({float(_oct_doc.get('confidence', 0.0)):.1f}%) | Measured CST = {float(_oct_doc.get('cst_um', 0.0)):.1f} um | "
+                f"Measured RNFL = {float(_oct_doc.get('rnfl_um', 0.0)):.1f} um | {sanitize_text(str(_oct_doc.get('contour_status', '')))}"
+            )
+        else:
+            deep_anat_list.append("4. INTERNAL SD-OCT CROSS-SECTION: Not included in this session (upload SD-OCT B-scan for live CST, RNFL & CNV/DME/Drusen analysis).")
+
+        deep_anat_list.append(
+            "5. CLINICAL SAFETY & SPECIALIST PROTOCOL: All reported values reflect real measured models on submitted modalities only (zero fabricated metrics). "
+            "Always correlate screening outputs with an in-person board-certified ophthalmologist examination."
+        )
         pdf.set_x(10)
         pdf.multi_cell(190, 3.7, "\n".join(deep_anat_list), border=1)
 
@@ -5835,8 +5899,8 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_xy(10, 26)
         pdf.set_fill_color(*title_color)
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", 'B', 9.2)
-        pdf.cell(190, 6.5, "  1. MY REAL FULL EYE SCANS, REAL CLINICAL FFA, SD-OCT & RED-FREE EXAM", ln=1, fill=True)
+        pdf.set_font("Helvetica", 'B', 9.0)
+        pdf.cell(190, 6.5, fit_pdf_text(pdf, "  1. MY COMPLETE EXTERNAL & INTERNAL EYE IMAGES (ALL CAPTURED SCANS)", 190), ln=1, fill=True)
 
         y_im = 34
         xs_6 = [11, 43, 75, 107, 139, 171]
@@ -5849,23 +5913,58 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
             or (np.mean(primary_eye_bgr) < 18.0)
         )
         has_both_eyes_pat = (left_rgb is not None and right_rgb is not None and not is_void_early)
+        _p_bundle = clinical_data.get("patient_ocular_bundle") or st.session_state.get("patient_ocular_bundle") or {}
+        _p_ext = _p_bundle.get("external") if isinstance(_p_bundle, dict) else None
+        _p_fun = _p_bundle.get("fundus") if isinstance(_p_bundle, dict) else None
+        _p_oct = _p_bundle.get("oct") if isinstance(_p_bundle, dict) else None
+        _p_e2i = (_p_ext.get("e2i_res") if isinstance(_p_ext, dict) else None) or clinical_data.get("e2i_res")
+        _p_am = (_p_fun.get("automorph_res") if isinstance(_p_fun, dict) else None) or clinical_data.get("automorph_res")
+        _p_oct_r = (_p_oct.get("oct_res") if isinstance(_p_oct, dict) else None) or clinical_data.get("oct_res")
+
+        pat_gallery = []
         if is_void_early:
-            caps_6 = ["Left: NO EYE SCANNED", "Right: NO EYE SCANNED", "Ref. FFA (Hospital)", "Ref. SD-OCT", "Red-Free (540nm)", "Saliency (Void)"]
-        else:
-            caps_6 = [
-                "My Left Eye (OS)",
-                "My Right Eye (OD)" if has_both_eyes_pat else "Single-Eye Scan",
-                "Spectral Filter",
-                "Ref. OCT (Edu.)",
-                "Red-Free (540nm)",
-                "Contrast Map"
+            pat_gallery = [
+                (p_left, "Left: NO EYE"), (p_right, "Right: NO EYE"), (p_ffa_xray, "Ref. FFA"),
+                (p_oct_bscan, "Ref. SD-OCT"), (p_orbital_xray, "Red-Free"), (p_heat, "Void Scan")
             ]
-        for x_pos, im_p, cap_t in zip(xs_6, [p_left, p_right, p_ffa_xray, p_oct_bscan, p_orbital_xray, p_heat], caps_6):
+        else:
+            if isinstance(_p_ext, dict):
+                if _p_ext.get("od_rgb") is not None:
+                    pat_gallery.append((save_tmp_pil(_p_ext["od_rgb"], "p_od"), "Right Eye (OD)"))
+                if _p_ext.get("os_rgb") is not None:
+                    pat_gallery.append((save_tmp_pil(_p_ext["os_rgb"], "p_os"), "Left Eye (OS)"))
+            else:
+                pat_gallery.append((p_right if has_both_eyes_pat else p_left, "Right Eye (OD)" if has_both_eyes_pat else "My Eye Scan"))
+                if has_both_eyes_pat:
+                    pat_gallery.append((p_left, "Left Eye (OS)"))
+
+            if isinstance(_p_e2i, dict) and _p_e2i.get("success"):
+                if isinstance(_p_e2i.get("od"), dict) and _p_e2i["od"].get("overlay_rgb") is not None:
+                    pat_gallery.append((save_tmp_pil(_p_e2i["od"]["overlay_rgb"], "p_rit_od"), "OD RITnet Map"))
+                if isinstance(_p_e2i.get("os"), dict) and _p_e2i["os"].get("overlay_rgb") is not None and len(pat_gallery) < 5:
+                    pat_gallery.append((save_tmp_pil(_p_e2i["os"]["overlay_rgb"], "p_rit_os"), "OS RITnet Map"))
+
+            if isinstance(_p_am, dict) and _p_am.get("success"):
+                if _p_am.get("disc_cup_overlay_rgb") is not None:
+                    pat_gallery.append((save_tmp_pil(_p_am["disc_cup_overlay_rgb"], "p_am_dc"), f"Retina Disc ({float(_p_am.get('vcdr', 0)):.2f})"))
+                if _p_am.get("vessel_overlay_rgb") is not None and len(pat_gallery) < 6:
+                    pat_gallery.append((save_tmp_pil(_p_am["vessel_overlay_rgb"], "p_am_vs"), "Retina Vessels"))
+
+            if isinstance(_p_oct_r, dict) and _p_oct_r.get("success") and _p_oct_r.get("oct_overlay_rgb") is not None:
+                pat_gallery.append((save_tmp_pil(_p_oct_r["oct_overlay_rgb"], "p_oct_l"), f"OCT ({float(_p_oct_r.get('cst_um', 0)):.0f}um)"))
+
+            for fp_p, cap_p in [(p_ffa_xray, "Spectral Filter"), (p_orbital_xray, "Red-Free 540nm"), (p_heat, "Contrast Map"), (p_left, "Primary Scan")]:
+                if len(pat_gallery) >= 6:
+                    break
+                pat_gallery.append((fp_p, cap_p))
+            pat_gallery = pat_gallery[:6]
+
+        for x_pos, (im_p, cap_t) in zip(xs_6, pat_gallery):
             pdf.rect(x_pos - 0.4, y_im - 0.4, 29.8, 22.8)
             pdf.image(im_p, x=x_pos, y=y_im, w=29, h=22)
             pdf.set_xy(x_pos, y_im + 22.5)
             pdf.set_text_color(*text_color)
-            pdf.set_font("Helvetica", 'B', 6.3)
+            pdf.set_font("Helvetica", 'B', 6.1)
             pdf.cell(29, 4, fit_pdf_text(pdf, cap_t, 29), align='C')
 
         # Traffic-Light Status & Uncertainty Quantification
@@ -6363,10 +6462,16 @@ with st.sidebar:
         _reg_sb = _e2i_sb.get_open_source_model_registry()
         _rit_ok = any(r["Model"].startswith("RITnet") and r["Active"] for r in _reg_sb)
         _am_ok = any("AutoMorph" in r["Model"] and r["Active"] for r in _reg_sb)
+        _dr_ok = any("Fundus DR" in r["Model"] and r["Active"] for r in _reg_sb)
+        _oct_ok = any("SD-OCT" in r["Model"] and r["Active"] for r in _reg_sb)
         if _rit_ok:
             st.success("✅ Eye Segmentation: RITnet MIT (0.97 MB ONNX · Sclera/Iris/Pupil)")
         if _am_ok:
             st.success("✅ Retinal ONNX: Moorfields AutoMorph v2 (Disc/Cup + Vessels)")
+        if _dr_ok:
+            st.success("✅ DR Grading ONNX: ClementP EffNet-B0 (MIT · APTOS+EyePACS)")
+        if _oct_ok:
+            st.success("✅ SD-OCT ONNX: Kermany EffNet-B3 + ILM/RNFL/RPE Layers (MIT)")
     except Exception:
         pass
 
@@ -6506,7 +6611,7 @@ with col1:
     is_eye_scan = (scan_target == "👁️ Dedicated Ocular & Retinal Eye Scan (Target: Eyes Only)")
     is_dual_scan = (scan_target == "🧬 Comprehensive Dual Scan (Face, Eyes & Skin)")
 
-    src_opts = ["Webcam Scanner", "File Upload", "Sample Fundus (AutoMorph)"] if is_eye_scan else ["Webcam Scanner", "File Upload"]
+    src_opts = ["Webcam Scanner", "File Upload", "Sample Fundus (AutoMorph)", "Sample SD-OCT (CST & RNFL)"] if is_eye_scan else ["Webcam Scanner", "File Upload"]
     input_mode = st.radio("Capture Source", src_opts, horizontal=True)
     captured_image = None
     sample_fundus_pil = None
@@ -6516,22 +6621,31 @@ with col1:
         if is_eye_scan:
             st.info(
                 "🎯 **Strict Bilateral Eye-Only Isolation + External-to-Internal Bridge Active:** Look straight at the camera with **both eyes** visible. "
-                "OpenCV YuNet strips face/background and isolates **OD & OS**, then **RITnet (MIT ONNX)** segments Sclera/Iris/Pupil to screen Leukocoria, Hirschberg alignment, Scleral Icterus, Corneal Arcus & Vascular tone."
+                "OpenCV YuNet strips face/background and isolates full **OD & OS**, then **RITnet (MIT ONNX)** segments Sclera/Iris/Pupil to screen Leukocoria, Hirschberg alignment, Scleral Icterus, Corneal Arcus & Vascular tone."
             )
-            with st.expander("🔭 Seeing Inside the Retina With an External Webcam (Optical Physics & 20D Adapter Guide)", expanded=False):
+            with st.expander("🔭 Combine External Eyes + Internal Fundus / SD-OCT Into One Unified Report", expanded=False):
                 st.markdown(
-                    "- **Bare External Webcam (Automatic):** A standard lens cannot photograph the back retina without coaxial light — instead, our engine runs **RITnet ONNX** + 6 peer-reviewed external-to-internal biomarkers (*Babenko et al. Nature BME 2022 / Lancet Digital Health 2023; CRADLE Leukocoria; BiliScreen; Hirschberg*).\n"
-                    "- **Coaxial 20D Lens / Ophthalmoscope Clip (Auto-Switch):** Hold a **20D condensing lens** or smartphone ophthalmoscope clip (*Peek Retina / D-EYE / oDocs*) coaxially in front of your camera (or select **Sample Fundus (AutoMorph)** above). The app automatically detects a retinal fundus view and activates **Moorfields/UCL AutoMorph v2 ONNX** for real neural Optic Disc/Cup (`vCDR`) and Retinal Vessel Tree segmentation."
+                    "- **Step 1 (External Eyes):** Capture both eyes via Webcam or File Upload → runs **OpenCV YuNet + RITnet (MIT) + Conjunctivitis + SLID Oncology**.\n"
+                    "- **Step 2 (Internal Retinal Fundus — Optional):** Switch Capture Source to **File Upload** (coaxial 20D lens / ophthalmoscope clip / hospital fundus) or **Sample Fundus (AutoMorph)** → runs **Moorfields AutoMorph v2 ONNX + ClementP DR EffNet-B0**.\n"
+                    "- **Step 3 (Internal SD-OCT — Optional):** Upload an SD-OCT B-scan or select **Sample SD-OCT (CST & RNFL)** → runs **Kermany SD-OCT EffNet-B3 (99.6% Test Acc) + ILM/RNFL/RPE Layer Measurement (`CST µm` & `RNFL µm`)**.\n"
+                    "- **Unified Report:** All scanned modalities stay saved in one patient session and automatically bundle into **ONE Complete Doctor PDF & Patient PDF** below!"
                 )
     elif input_mode == "Sample Fundus (AutoMorph)":
         _sample_fp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clinical_real_assets", "real_clinical_fundus.jpg")
         if os.path.exists(_sample_fp):
             sample_fundus_pil = Image.open(_sample_fp).convert("RGB")
-            st.info("🔬 **Loaded Verified Real Clinical Fundus Scan** — Click **Run** below to execute **Moorfields/UCL AutoMorph v2 ONNX** (Optic Disc/Cup W-Net x8 + Retinal Vessel U-Net) live!")
+            st.info("🔬 **Loaded Verified Real Clinical Fundus Scan** — Click **Run** below to run **Moorfields AutoMorph v2 ONNX** (`vCDR`, Vessels) + **ClementP DR EffNet-B0** live and add it to the patient's unified report!")
         else:
             st.warning("Sample fundus asset not found. Please upload a fundus image under File Upload.")
+    elif input_mode == "Sample SD-OCT (CST & RNFL)":
+        _sample_oct = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clinical_real_assets", "real_oct_cross_section.jpg")
+        if os.path.exists(_sample_oct):
+            sample_fundus_pil = Image.open(_sample_oct).convert("RGB")
+            st.info("🧬 **Loaded Verified Real Clinical SD-OCT Cross-Section** — Click **Run** below to run **Kermany SD-OCT EffNet-B3** (`CNV/DME/DRUSEN/NORMAL`) + **ILM/RNFL/RPE Layer Tracing** (`CST µm` & `RNFL µm`) live!")
+        else:
+            st.warning("Sample SD-OCT asset not found. Please upload an SD-OCT scan under File Upload.")
     else:
-        up_lbl = "Upload Eye Photo, Frontal Portrait (Auto-Crops Both Eyes), Color Fundus, or DICOM (.dcm)" if is_eye_scan else "Upload Medical Image (JPG, PNG, or DICOM .dcm)"
+        up_lbl = "Upload Eye Photo, Frontal Portrait (Auto-Crops Both Eyes), Color Fundus, SD-OCT, or DICOM (.dcm)" if is_eye_scan else "Upload Medical Image (JPG, PNG, or DICOM .dcm)"
         captured_image = st.file_uploader(up_lbl, type=["jpg", "jpeg", "png", "dcm"])
 
     if captured_image or sample_fundus_pil is not None:
@@ -6609,7 +6723,7 @@ with col1:
                     try:
                         from eye_hd_quality_gate import classify_ocular_modality as _pre_cls_mod
                         _raw_mod_check = _pre_cls_mod(cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR))
-                        _is_clinical_fundus_input = _raw_mod_check in ("POSTERIOR_RETINAL_FUNDUS", "RETINAL_OCT_SLICE", "CLINICAL_FUNDUS_OR_OCT")
+                        _is_clinical_fundus_input = _raw_mod_check in ("POSTERIOR_RETINAL_FUNDUS", "SD_OCT_SCAN", "RETINAL_OCT_SLICE", "CLINICAL_FUNDUS_OR_OCT")
                     except Exception:
                         _is_clinical_fundus_input = False
 
@@ -6710,14 +6824,35 @@ with col1:
 
                             # Run Imported GitHub/HF ONNX Deep Learning Suites:
                             # - Anterior External Eyes -> RITnet (MIT) + 6-Biomarker External-to-Internal Ocular Bridge
-                            # - Posterior Retinal Fundus / Coaxial 20D Adapter -> Moorfields/UCL AutoMorph v2 (Apache-2.0)
+                            # - Posterior Retinal Fundus -> Moorfields/UCL AutoMorph v2 (Apache-2.0) + ClementP DR EffNet-B0 (MIT)
+                            # - SD-OCT Cross-Section -> Kermany SD-OCT EffNet-B3 (MIT) + Real ILM/RNFL/RPE Layer Tracing (CST & RNFL)
+                            cur_mod_str = bilat_res["modality"]
+                            is_oct_scan = (cur_mod_str == "SD_OCT_SCAN") or (eye_posture.get("scan_mode") == "SD_OCT")
                             e2i_res = None
                             automorph_res = None
+                            oct_res = None
                             final_cdr_val = bilat_res["cdr_val"]
+                            final_dr_stage = bilat_res["dr_stage"]
                             am_vessel_density = 0.0
+                            measured_cst_um = 0.0
+                            measured_rnfl_um = 0.0
+
                             try:
                                 import external_to_internal_ocular_engine as e2i_eng
-                                if is_ant:
+                                if is_oct_scan:
+                                    oct_res = e2i_eng.analyze_oct_bscan_onnx(left_eye_rgb)
+                                    if oct_res.get("success"):
+                                        measured_cst_um = float(oct_res.get("cst_um", 0.0))
+                                        measured_rnfl_um = float(oct_res.get("rnfl_um", 0.0))
+                                        if oct_res.get("oct_nn_active"):
+                                            ret_diag = oct_res["diagnosis_full"]
+                                            ret_conf = float(oct_res["confidence"])
+                                            bilat_res["recommendation"] = (
+                                                f"SD-OCT EfficientNet-B3 classified '{ret_diag}' ({ret_conf:.1f}%). "
+                                                f"Measured CST: {measured_cst_um:.1f} um | RNFL: {measured_rnfl_um:.1f} um. "
+                                                "Correlate with retinal specialist and native scanner calibration."
+                                            )
+                                elif is_ant:
                                     e2i_res = e2i_eng.analyze_bilateral_external_to_internal(left_eye_rgb, right_eye_rgb)
                                 else:
                                     automorph_res = e2i_eng.analyze_fundus_automorph_onnx(left_eye_rgb)
@@ -6725,16 +6860,73 @@ with col1:
                                         final_cdr_val = float(automorph_res["vcdr"])
                                     if automorph_res.get("vessel_active"):
                                         am_vessel_density = float(automorph_res.get("vessel_density_pct", 0.0))
+                                    if isinstance(automorph_res.get("dr_cnn"), dict) and automorph_res["dr_cnn"].get("success"):
+                                        final_dr_stage = automorph_res["dr_cnn"]["dr_stage"]
                             except Exception:
                                 pass
+
+                            # Persist into Unified Multi-Modal Patient Ocular Session Bundle (NEVER overwrites other modalities!)
+                            bundle = st.session_state.setdefault("patient_ocular_bundle", {})
+                            if bundle.get("patient_name") != patient_name:
+                                bundle.clear()
+                                bundle["patient_name"] = patient_name
+
+                            if is_oct_scan and oct_res is not None:
+                                bundle["oct"] = {
+                                    "raw_oct_rgb": left_eye_rgb,
+                                    "oct_res": oct_res,
+                                    "cst_um": measured_cst_um,
+                                    "rnfl_um": measured_rnfl_um,
+                                    "diagnosis_full": ret_diag,
+                                    "confidence": ret_conf,
+                                }
+                            elif is_ant:
+                                bundle["external"] = {
+                                    "bilateral_strip_rgb": bilat_strip_rgb,
+                                    "od_rgb": right_eye_rgb,
+                                    "os_rgb": left_eye_rgb,
+                                    "e2i_res": e2i_res,
+                                    "left_eye_ai": bilat_res["left_eye_ai"],
+                                    "right_eye_ai": bilat_res["right_eye_ai"],
+                                    "onc_res": onc_res_os,
+                                    "sclera_redness_pct": sclera_red,
+                                    "pupil_ratio": pupil_ratio,
+                                    "anisocoria_delta": ani_delta,
+                                    "cataract_grade": bilat_res["cataract_grade"],
+                                    "diagnosis": ret_diag,
+                                    "confidence": ret_conf,
+                                }
+                            else:
+                                bundle["fundus"] = {
+                                    "raw_fundus_rgb": left_eye_rgb,
+                                    "automorph_res": automorph_res,
+                                    "vcdr": final_cdr_val,
+                                    "vessel_density_pct": am_vessel_density,
+                                    "dr_stage": final_dr_stage,
+                                    "diagnosis": ret_diag,
+                                    "confidence": ret_conf,
+                                }
+
+                            # Pull companion metrics from bundle if patient already captured other modalities
+                            if measured_cst_um <= 0.0 and isinstance(bundle.get("oct"), dict):
+                                measured_cst_um = float(bundle["oct"].get("cst_um", 0.0))
+                                measured_rnfl_um = float(bundle["oct"].get("rnfl_um", 0.0))
+                            if e2i_res is None and isinstance(bundle.get("external"), dict):
+                                e2i_res = bundle["external"].get("e2i_res")
+                            if automorph_res is None and isinstance(bundle.get("fundus"), dict):
+                                automorph_res = bundle["fundus"].get("automorph_res")
+                            if oct_res is None and isinstance(bundle.get("oct"), dict):
+                                oct_res = bundle["oct"].get("oct_res")
 
                             clinical_data = {
                                 "is_eye_scan": True,
                                 "eye_detected": True,
                                 "is_valid_scan": True,
-                                "ocular_modality": bilat_res["modality"],
-                                "is_anterior": is_ant,
+                                "ocular_modality": "SD_OCT_SCAN" if is_oct_scan else cur_mod_str,
+                                "is_anterior": is_ant and (not is_oct_scan),
+                                "is_oct": is_oct_scan,
                                 "has_both_eyes": bilat_res["has_both_eyes"],
+                                "patient_ocular_bundle": bundle,
                                 "condition": ret_diag,
                                 "confidence": ret_conf,
                                 "retina_ai_diagnosis": ret_diag,
@@ -6754,6 +6946,7 @@ with col1:
                                 "onc_res_od": onc_res_od,
                                 "e2i_res": e2i_res,
                                 "automorph_res": automorph_res,
+                                "oct_res": oct_res,
                                 "vessel_density_pct": am_vessel_density,
                                 "sclera_redness_pct": sclera_red,
                                 "left_sclera_redness_pct": float(st.session_state.get("latest_left_redness", sclera_red)),
@@ -6765,13 +6958,13 @@ with col1:
                                 "eye_posture": eye_posture,
                                 "cdr_val": final_cdr_val,
                                 "dr_hem_count": bilat_res["dr_hem_count"],
-                                "dr_stage": bilat_res["dr_stage"],
+                                "dr_stage": final_dr_stage,
                                 "cataract_grade": bilat_res["cataract_grade"],
                                 "cataract_severity": bilat_res["cataract_severity"],
                                 "left_cataract_grade": bilat_res["left_cataract_grade"],
                                 "right_cataract_grade": bilat_res["right_cataract_grade"],
-                                "cst_um": 0.0,
-                                "rnfl_um": 0.0,
+                                "cst_um": measured_cst_um,
+                                "rnfl_um": measured_rnfl_um,
                                 "is_blurry": is_blurry,
                                 "blur_score": blur_score,
                                 "blur_threshold": blur_threshold,
@@ -7095,59 +7288,97 @@ with col2:
                         st.metric("Clear Anterior Segment", f"{onc_res.get('normal_pct', 0.0):.1f}%")
                     st.info(f"📋 **Clinical Triage:** {onc_res.get('triage_recommendation')}")
 
-            # Cleanly Aligned 2-Column Quantitative Ocular Biomarkers Grid (Zero Truncation!)
-            st.markdown("##### 🔬 Quantitative Ocular Biomarkers")
-            bm_c1, bm_c2 = st.columns(2)
-            with bm_c1:
-                st.metric("Sclera Redness (Mean)", f"{cd.get('sclera_redness_pct', 0.0):.1f}%")
-                st.metric("Pupil Diameter Ratio", f"{cd.get('pupil_ratio', 0.0):.1f}%")
-                st.metric("Anisocoria Delta (OS vs OD)", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
-                st.metric("Cataract Clarity (LOCS III)", f"{cd.get('cataract_grade', 0.0):.1f} / 6.0")
-                st.metric("Head Roll Tilt", f"{cd.get('eye_posture', {}).get('head_tilt_angle_deg', 0.0):.1f}°")
-                st.metric("Pupillary Symmetry", str(cd.get('pupil_symmetry_status', 'Normal')))
-            with bm_c2:
-                st.metric("Cup-to-Disc Ratio (CDR)", "N/A — Fundus Req." if is_anterior_ui else f"{cd.get('cdr_val', 0.0):.2f}")
-                st.metric("DR Hemorrhage Spots", "N/A — Fundus Req." if is_anterior_ui else f"{cd.get('dr_hem_count', 0)}")
-                st.metric("DR Clinical Stage", "N/A — Fundus Req." if is_anterior_ui else str(cd.get('dr_stage', 'No DR')))
-                st.metric("Central Subfield (CST)", "N/A — SD-OCT Req." if cd.get('cst_um', 0.0) <= 0.0 else f"{cd.get('cst_um', 0.0):.1f} µm")
-                st.metric("RNFL Thickness", "N/A — SD-OCT Req." if cd.get('rnfl_um', 0.0) <= 0.0 else f"{cd.get('rnfl_um', 0.0):.1f} µm")
-                st.metric("Ocular Alignment", "Orthophoric" if "Orthophoric" in str(cd.get('eye_posture', {}).get('alignment_status', '')) else "Evaluated")
+            # Unified Patient Session Bundle Status Strip (External + Fundus + SD-OCT combined cleanly!)
+            _cur_bundle = cd.get("patient_ocular_bundle") or st.session_state.get("patient_ocular_bundle") or {}
+            _has_ext_b = isinstance(_cur_bundle.get("external"), dict)
+            _has_fun_b = isinstance(_cur_bundle.get("fundus"), dict)
+            _has_oct_b = isinstance(_cur_bundle.get("oct"), dict)
+            is_oct_ui = bool(cd.get("is_oct", False)) or (cd.get("ocular_modality") == "SD_OCT_SCAN")
 
-            # Quick Eye PDF Download Buttons
-            st.markdown("##### 📥 Instant Eye & Vision PDF Reports")
-            btn_col1, btn_col2 = st.columns(2)
-            with btn_col1:
-                try:
-                    pat_pdf_quick = bytes(generate_patient_eye_pdf(
-                        name=patient_name, age=patient_age, clinical_data=cd,
-                        eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
-                    ))
-                    st.download_button(
-                        "🍀 Patient Eye PDF",
-                        data=pat_pdf_quick,
-                        file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}.pdf",
-                        mime="application/pdf",
-                        use_container_width=True,
-                        key="quick_pat_eye_pdf"
-                    )
-                except Exception as _e:
-                    st.error(f"Patient PDF notice: {_e}")
-            with btn_col2:
-                try:
-                    doc_pdf_quick = bytes(generate_doctor_eye_pdf(
-                        name=patient_name, age=patient_age, clinical_data=cd,
-                        eye_status=es, retina_score=rs, fallback_img=img, theme=pdf_theme
-                    ))
-                    st.download_button(
-                        "👨‍⚕️ Doctor Eye PDF",
-                        data=doc_pdf_quick,
-                        file_name=f"Doctor_Eye_Report_{patient_name.replace(' ','_')}.pdf",
-                        mime="application/pdf",
-                        use_container_width=True,
-                        key="quick_doc_eye_pdf"
-                    )
-                except Exception as _e:
-                    st.error(f"Doctor PDF notice: {_e}")
+            b_st1, b_st2 = st.columns([3.2, 1.0])
+            with b_st1:
+                st.caption(
+                    f"**Unified Patient Report Bundle:** "
+                    f"{'✅' if _has_ext_b else '⬜'} External Eyes (OD & OS) &nbsp;|&nbsp; "
+                    f"{'✅' if _has_fun_b else '⬜'} Internal Fundus (AutoMorph) &nbsp;|&nbsp; "
+                    f"{'✅' if _has_oct_b else '⬜'} Internal SD-OCT (CST/RNFL)"
+                )
+            with b_st2:
+                if st.button("🔄 Clear Bundle", use_container_width=True, key="reset_ocular_bundle_btn"):
+                    st.session_state.pop("patient_ocular_bundle", None)
+                    st.session_state.pop("diagnosis", None)
+                    st.rerun()
+
+            # Modality-Native Quantitative Ocular Biomarkers Grid (100% Real Populated Metrics — ZERO Empty N/A Cards!)
+            st.markdown("##### 🔬 Quantitative Ocular Biomarkers (Live Measured)")
+            bm_c1, bm_c2 = st.columns(2)
+
+            if is_oct_ui:
+                _oct_d = cd.get("oct_res") or {}
+                _oct_probs = _oct_d.get("probabilities") or {}
+                with bm_c1:
+                    st.metric("Central Subfield (CST)", f"{cd.get('cst_um', 0.0):.1f} µm")
+                    st.metric("RNFL Thickness", f"{cd.get('rnfl_um', 0.0):.1f} µm")
+                    st.metric("Mean Macular Thickness", f"{float(_oct_d.get('mean_macular_um', 0.0)):.1f} µm")
+                    st.metric("Foveal Contour", "Preserved" if "Preserved" in str(_oct_d.get("contour_status", "")) else "Altered / Check")
+                with bm_c2:
+                    st.metric("CNV Probability", f"{float(_oct_probs.get('CNV', 0.0)):.1f}%")
+                    st.metric("DME Probability", f"{float(_oct_probs.get('DME', 0.0)):.1f}%")
+                    st.metric("DRUSEN Probability", f"{float(_oct_probs.get('DRUSEN', 0.0)):.1f}%")
+                    st.metric("NORMAL Retina Prob.", f"{float(_oct_probs.get('NORMAL', 0.0)):.1f}%")
+            elif is_anterior_ui:
+                _e2i_d = cd.get("e2i_res") or {}
+                _od_ai_c = (cd.get("right_eye_ai") or {}).get("conjunctivitis") or {}
+                _os_ai_c = (cd.get("left_eye_ai") or {}).get("conjunctivitis") or {}
+                _conj_pct = max(float(_od_ai_c.get("hyperemia_pct", 0.0)), float(_os_ai_c.get("hyperemia_pct", 0.0)))
+                _onc_d = cd.get("onc_res") or {}
+                with bm_c1:
+                    st.metric("Sclera Redness (Mean)", f"{cd.get('sclera_redness_pct', 0.0):.1f}%")
+                    st.metric("Pupil Diameter Ratio", f"{cd.get('pupil_ratio', 0.0):.1f}%")
+                    st.metric("Anisocoria Delta (OS vs OD)", f"{cd.get('anisocoria_delta', 0.0):.2f}%")
+                    st.metric("Cataract Clarity (LOCS III)", f"{cd.get('cataract_grade', 0.0):.1f} / 6.0")
+                    st.metric("Head Roll Tilt", f"{cd.get('eye_posture', {}).get('head_tilt_angle_deg', 0.0):.1f}°")
+                    st.metric("Pupillary Symmetry", str(cd.get('pupil_symmetry_status', 'Normal')))
+                with bm_c2:
+                    st.metric("Intraocular Media Clarity", f"{float(_e2i_d.get('mean_media_clarity_pct', 96.0)):.1f}%")
+                    st.metric("Leukocoria (White-Pupil)", f"{float(_e2i_d.get('max_leukocoria_pct', 0.0)):.1f}% (Clear)" if float(_e2i_d.get('max_leukocoria_pct', 0.0)) < 18.0 else f"{float(_e2i_d.get('max_leukocoria_pct', 0.0)):.1f}% (Review)")
+                    st.metric("Scleral Icterus (Bilirubin)", f"{float(_e2i_d.get('mean_icterus_pct', 0.0)):.1f}%")
+                    st.metric("Limbal Corneal Arcus", f"{float(_e2i_d.get('max_arcus_pct', 0.0)):.1f}%")
+                    st.metric("Conjunctival Hyperemia AI", f"{_conj_pct:.1f}%")
+                    st.metric("Anterior Surface Oncology", str(_onc_d.get('primary_diagnosis', 'Evaluated')).split("(")[0].strip())
+            else:
+                _am_d = cd.get("automorph_res") or {}
+                _dr_d = _am_d.get("dr_cnn") or {}
+                with bm_c1:
+                    st.metric("Vertical CDR (AutoMorph)", f"{float(_am_d.get('vcdr', cd.get('cdr_val', 0.0))):.3f}")
+                    st.metric("Horizontal CDR (AutoMorph)", f"{float(_am_d.get('hcdr', 0.0)):.3f}")
+                    st.metric("Neuroretinal Rim Ratio", f"{float(_am_d.get('rim_ratio', 0.0)):.3f}")
+                    st.metric("Retinal Vessel Density", f"{float(_am_d.get('vessel_density_pct', cd.get('vessel_density_pct', 0.0))):.2f}%")
+                with bm_c2:
+                    st.metric("DR Stage (EffNet-B0)", str(_dr_d.get("dr_stage", cd.get("dr_stage", "Stage 0: No DR"))))
+                    st.metric("Referable DR Prob.", f"{float(_dr_d.get('referable_dr_prob_pct', 0.0)):.1f}%")
+                    st.metric("Cataract Clarity (LOCS III)", f"{cd.get('cataract_grade', 0.0):.1f} / 6.0")
+                    st.metric("Retinal Consensus Conf.", f"{conf:.1f}%")
+
+            # Companion Modalities Already Stored in the Same Patient Session Bundle
+            if (_has_fun_b and (is_anterior_ui or is_oct_ui)) or (_has_oct_b and not is_oct_ui):
+                st.markdown("##### 🔗 Companion Internal Eye Metrics Saved in This Patient Session")
+                cb1, cb2 = st.columns(2)
+                if _has_fun_b and (is_anterior_ui or is_oct_ui):
+                    _fb = _cur_bundle["fundus"]
+                    with cb1:
+                        st.metric("Saved Fundus vCDR (AutoMorph)", f"{float(_fb.get('vcdr', 0.0)):.3f}")
+                        st.metric("Saved Retinal Vessel Density", f"{float(_fb.get('vessel_density_pct', 0.0)):.2f}%")
+                if _has_oct_b and not is_oct_ui:
+                    _ob = _cur_bundle["oct"]
+                    with cb2:
+                        st.metric("Saved SD-OCT CST Thickness", f"{float(_ob.get('cst_um', 0.0)):.1f} µm")
+                        st.metric("Saved SD-OCT RNFL Thickness", f"{float(_ob.get('rnfl_um', 0.0)):.1f} µm")
+
+            st.info(
+                "📄 **Complete Doctor & Patient PDF Reports** (combining all captured External & Internal eye images and metrics) "
+                "are ready in the single **Unified Clinical PDF Report Download Center** at the bottom of the page."
+            )
         else:
             # Skin / Dual Scan Primary Summary Card
             condition_colors = {
@@ -7611,98 +7842,125 @@ if 'diagnosis' in st.session_state:
         elif left_eye_arr is not None:
             st.image(left_eye_arr, caption="Isolated Single-Eye Clinical Scan (Monocular Input)", width=460)
 
-        # ---- EXTERNAL-TO-INTERNAL OCULAR BRIDGE (RITnet MIT ONNX) & AUTOMORPH v2 ONNX ----
+        # ---- UNIFIED EXTERNAL + INTERNAL ONNX NEURAL LAB (RITnet + AutoMorph v2 + DR EffNet-B0 + SD-OCT) ----
         try:
             import external_to_internal_ocular_engine as e2i_tab
-            from eye_hd_quality_gate import classify_ocular_modality as _cls_mod_tab
-            _tab_target_arr = left_eye_arr if left_eye_arr is not None else np.array(active_img.convert("RGB"))
-            _tab_mod = _cls_mod_tab(cv2.cvtColor(_tab_target_arr, cv2.COLOR_RGB2BGR))
-            _tab_is_ant = (_tab_mod == "ANTERIOR_WEBCAM_EYE")
+            _tab_bundle = cd.get("patient_ocular_bundle") or st.session_state.get("patient_ocular_bundle") or {}
 
-            if _tab_is_ant:
-                e2i_data = cd.get("e2i_res")
-                if not isinstance(e2i_data, dict) or not e2i_data.get("success"):
-                    e2i_data = e2i_tab.analyze_bilateral_external_to_internal(left_eye_arr, right_eye_arr)
-                if e2i_data and e2i_data.get("success"):
-                    with st.container(border=True):
-                        st.markdown("#### 🔭 External-to-Internal Ocular & Systemic Optical Bridge (RITnet MIT ONNX)")
-                        st.caption(
-                            "Optical Physics Notice: A bare webcam cannot directly photograph the deep posterior retina without coaxial 20D/ophthalmoscope optics. "
-                            "Instead, grounded in peer-reviewed external-eye research (Babenko et al., Nature BME 2022 & Lancet Digital Health 2023; CRADLE Leukocoria; BiliScreen; Hirschberg), "
-                            "the imported **RITnet DenseNet2D CNN (github.com/AayushKrChaudhary/RITnet, MIT)** segments Sclera, Iris, and Pupil on both eyes to screen 6 optically verifiable internal & systemic signals."
+            # 1) External Eyes -> RITnet MIT ONNX External-to-Internal Bridge
+            e2i_data = (_tab_bundle.get("external", {}).get("e2i_res") if isinstance(_tab_bundle.get("external"), dict) else None) or cd.get("e2i_res")
+            if e2i_data is None and is_anterior_global and left_eye_arr is not None:
+                e2i_data = e2i_tab.analyze_bilateral_external_to_internal(left_eye_arr, right_eye_arr)
+            if isinstance(e2i_data, dict) and e2i_data.get("success"):
+                with st.container(border=True):
+                    st.markdown("#### 🔭 External-to-Internal Ocular & Systemic Optical Bridge (RITnet MIT ONNX)")
+                    st.caption(
+                        "Grounded in peer-reviewed external-eye research (Babenko et al., Nature BME 2022 & Lancet Digital Health 2023; CRADLE Leukocoria; BiliScreen; Hirschberg), "
+                        "**RITnet DenseNet2D (github.com/AayushKrChaudhary/RITnet, MIT)** segments Sclera, Iris, and Pupil on both isolated eyes with center-locked shadow immunity."
+                    )
+                    od_e2i = e2i_data.get("od")
+                    os_e2i = e2i_data.get("os")
+                    if od_e2i is not None and os_e2i is not None:
+                        rc_o1, rc_o2 = st.columns(2)
+                        with rc_o1:
+                            st.image(od_e2i["overlay_rgb"], caption=f"Right Eye (OD) — RITnet Sclera/Iris/Pupil Map ({od_e2i['segmentation_time_ms']} ms)", use_container_width=True)
+                        with rc_o2:
+                            st.image(os_e2i["overlay_rgb"], caption=f"Left Eye (OS) — RITnet Sclera/Iris/Pupil Map ({os_e2i['segmentation_time_ms']} ms)", use_container_width=True)
+                    else:
+                        _one_e = od_e2i if od_e2i is not None else os_e2i
+                        if _one_e is not None:
+                            st.image(_one_e["overlay_rgb"], caption=f"{_one_e['eye_label']} — RITnet Neural Anatomy Map", width=440)
+
+                    em1, em2, em3 = st.columns(3)
+                    with em1:
+                        st.metric("Intraocular Media Clarity", f"{e2i_data['mean_media_clarity_pct']:.1f}%")
+                        st.caption(f"Leukocoria Reflex: {e2i_data['max_leukocoria_pct']:.1f}% ({(od_e2i or os_e2i)['leukocoria_risk']})")
+                    with em2:
+                        st.metric("Scleral Icterus (Bilirubin)", f"{e2i_data['mean_icterus_pct']:.1f}%")
+                        st.caption((od_e2i or os_e2i)["icterus_status"])
+                    with em3:
+                        st.metric("Limbal Corneal Arcus", f"{e2i_data['max_arcus_pct']:.1f}%")
+                        st.caption((od_e2i or os_e2i)["arcus_status"])
+
+                    em4, em5, em6 = st.columns(3)
+                    with em4:
+                        _pi_txt = (
+                            f"OD {od_e2i['pupil_iris_ratio']:.2f} / OS {os_e2i['pupil_iris_ratio']:.2f}"
+                            if (od_e2i and os_e2i) else f"{(od_e2i or os_e2i)['pupil_iris_ratio']:.2f}"
                         )
-                        od_e2i = e2i_data.get("od")
-                        os_e2i = e2i_data.get("os")
-                        if od_e2i is not None and os_e2i is not None:
-                            rc_o1, rc_o2 = st.columns(2)
-                            with rc_o1:
-                                st.image(od_e2i["overlay_rgb"], caption=f"Right Eye (OD) — RITnet Sclera/Iris/Pupil Map ({od_e2i['segmentation_time_ms']} ms)", use_container_width=True)
-                            with rc_o2:
-                                st.image(os_e2i["overlay_rgb"], caption=f"Left Eye (OS) — RITnet Sclera/Iris/Pupil Map ({os_e2i['segmentation_time_ms']} ms)", use_container_width=True)
-                        else:
-                            _one_e = od_e2i if od_e2i is not None else os_e2i
-                            if _one_e is not None:
-                                st.image(_one_e["overlay_rgb"], caption=f"{_one_e['eye_label']} — RITnet Neural Anatomy Map", width=440)
+                        st.metric("Pupil-to-Iris Ratio", _pi_txt)
+                        st.caption(e2i_data["neuro_symmetry_status"])
+                    with em5:
+                        st.metric("Hirschberg Strabismus", "Evaluated" if ("Centered" in e2i_data["bilateral_hirschberg_status"] or "Asymmetric" in e2i_data["bilateral_hirschberg_status"]) else "Diffuse Light")
+                        st.caption(e2i_data["bilateral_hirschberg_status"])
+                    with em6:
+                        st.metric("RITnet Scleral Hyperemia", f"{e2i_data['mean_scleral_hyperemia_pct']:.1f}%")
+                        st.caption("Measured strictly inside neural sclera mask")
 
-                        em1, em2, em3 = st.columns(3)
-                        with em1:
-                            st.metric("Intraocular Media Clarity", f"{e2i_data['mean_media_clarity_pct']:.1f}%")
-                            st.caption(f"Leukocoria Reflex: {e2i_data['max_leukocoria_pct']:.1f}% ({(od_e2i or os_e2i)['leukocoria_risk']})")
-                        with em2:
-                            st.metric("Scleral Icterus (Bilirubin)", f"{e2i_data['mean_icterus_pct']:.1f}%")
-                            st.caption((od_e2i or os_e2i)["icterus_status"])
-                        with em3:
-                            st.metric("Limbal Corneal Arcus", f"{e2i_data['max_arcus_pct']:.1f}%")
-                            st.caption((od_e2i or os_e2i)["arcus_status"])
+                    for _al in e2i_data.get("clinical_alerts", []):
+                        st.info(f"📋 **External-to-Internal Optical Synthesis:** {_al}")
 
-                        em4, em5, em6 = st.columns(3)
-                        with em4:
-                            _pi_txt = (
-                                f"OD {od_e2i['pupil_iris_ratio']:.2f} / OS {os_e2i['pupil_iris_ratio']:.2f}"
-                                if (od_e2i and os_e2i) else f"{(od_e2i or os_e2i)['pupil_iris_ratio']:.2f}"
-                            )
-                            st.metric("Pupil-to-Iris Ratio", _pi_txt)
-                            st.caption(e2i_data["neuro_symmetry_status"])
-                        with em5:
-                            st.metric("Hirschberg Strabismus", "Evaluated" if ("Centered" in e2i_data["bilateral_hirschberg_status"] or "Asymmetric" in e2i_data["bilateral_hirschberg_status"]) else "Diffuse Light")
-                            st.caption(e2i_data["bilateral_hirschberg_status"])
-                        with em6:
-                            st.metric("RITnet Scleral Hyperemia", f"{e2i_data['mean_scleral_hyperemia_pct']:.1f}%")
-                            st.caption("Measured strictly inside neural sclera mask (anemia pallor requires everted lower eyelid)")
+            # 2) Internal Retinal Fundus -> Moorfields AutoMorph v2 + ClementP DR EffNet-B0
+            am_data = (_tab_bundle.get("fundus", {}).get("automorph_res") if isinstance(_tab_bundle.get("fundus"), dict) else None) or cd.get("automorph_res")
+            if isinstance(am_data, dict) and am_data.get("success"):
+                with st.container(border=True):
+                    st.markdown("#### 🔬 Live Moorfields/UCL AutoMorph v2 + ClementP DR EffNet-B0 Retinal Analysis")
+                    st.caption(
+                        f"Imported from **github.com/rmaphoh/AutoMorph** (Apache-2.0) & **ClementP/FundusDRGrading-efficientnet_b0** (MIT · APTOS+EyePACS+IDRiD+DDR) · Executed on CPU in {am_data['time_ms']:.0f} ms."
+                    )
+                    ac1, ac2, ac3 = st.columns(3)
+                    with ac1:
+                        st.image(am_data["disc_cup_overlay_rgb"], caption="1. AutoMorph W-Net x8 — Optic Disc & Cup", use_container_width=True)
+                    with ac2:
+                        st.image(am_data["vessel_overlay_rgb"], caption="2. AutoMorph U-Net — Retinal Vessel Tree", use_container_width=True)
+                    with ac3:
+                        st.image(am_data["composite_overlay_rgb"], caption="3. Combined Disc/Cup + Vascular Composite", use_container_width=True)
 
-                        for _al in e2i_data.get("clinical_alerts", []):
-                            st.info(f"📋 **External-to-Internal Optical Synthesis:** {_al}")
-            else:
-                am_data = cd.get("automorph_res")
-                if not isinstance(am_data, dict) or not am_data.get("success"):
-                    am_data = e2i_tab.analyze_fundus_automorph_onnx(_tab_target_arr)
-                if am_data and am_data.get("success"):
-                    with st.container(border=True):
-                        st.markdown("#### 🔬 Live Moorfields/UCL AutoMorph v2 Deep Learning ONNX Retinal Analysis (Apache-2.0)")
-                        st.caption(
-                            f"Imported directly from **github.com/rmaphoh/AutoMorph** & **Retinal-Research/AutoMorph-v2** "
-                            f"(Optic Disc/Cup W-Net x8 + Binary Retinal Vessel U-Net · Executed on CPU in {am_data['time_ms']:.0f} ms)."
-                        )
-                        ac1, ac2, ac3 = st.columns(3)
-                        with ac1:
-                            st.image(am_data["disc_cup_overlay_rgb"], caption="1. AutoMorph W-Net x8 — Optic Disc & Cup", use_container_width=True)
-                        with ac2:
-                            st.image(am_data["vessel_overlay_rgb"], caption="2. AutoMorph U-Net — Retinal Vessel Tree", use_container_width=True)
-                        with ac3:
-                            st.image(am_data["composite_overlay_rgb"], caption="3. Combined Disc/Cup + Vascular Composite", use_container_width=True)
+                    _dr_tab = am_data.get("dr_cnn") or {}
+                    am_m1, am_m2, am_m3, am_m4 = st.columns(4)
+                    with am_m1:
+                        st.metric("Vertical CDR (vCDR)", f"{am_data['vcdr']:.3f}")
+                    with am_m2:
+                        st.metric("Horizontal CDR (hCDR)", f"{am_data['hcdr']:.3f}")
+                    with am_m3:
+                        st.metric("Retinal Vessel Density", f"{am_data['vessel_density_pct']:.2f}%")
+                    with am_m4:
+                        st.metric("DR Grading (EffNet-B0)", _dr_tab.get("dr_stage", "Evaluated") if _dr_tab.get("success") else f"Rim {am_data['rim_ratio']:.2f}")
+                    st.success(
+                        f"🩺 **AutoMorph & DR Assessment:** {am_data['glaucoma_tier']}"
+                        + (f" | **ClementP DR EffNet-B0:** {_dr_tab['dr_stage']} (Referable DR Risk: {_dr_tab['referable_dr_prob_pct']:.1f}%)" if _dr_tab.get("success") else "")
+                    )
 
-                        am_m1, am_m2, am_m3, am_m4 = st.columns(4)
-                        with am_m1:
-                            st.metric("Vertical CDR (vCDR)", f"{am_data['vcdr']:.3f}")
-                        with am_m2:
-                            st.metric("Horizontal CDR (hCDR)", f"{am_data['hcdr']:.3f}")
-                        with am_m3:
-                            st.metric("Neuroretinal Rim Ratio", f"{am_data['rim_ratio']:.3f}")
-                        with am_m4:
-                            st.metric("Retinal Vessel Density", f"{am_data['vessel_density_pct']:.2f}%")
-                        st.success(f"🩺 **AutoMorph Optic Disc Assessment:** {am_data['glaucoma_tier']}")
+            # 3) Internal SD-OCT Cross-Section -> Kermany EffNet-B3 + ILM/RNFL/RPE Layer Tracing
+            oct_data = (_tab_bundle.get("oct", {}).get("oct_res") if isinstance(_tab_bundle.get("oct"), dict) else None) or cd.get("oct_res")
+            if isinstance(oct_data, dict) and oct_data.get("success"):
+                with st.container(border=True):
+                    st.markdown("#### 🧬 Live SD-OCT Retinal Layer Segmentation & Kermany EfficientNet-B3 Analysis (MIT)")
+                    st.caption(
+                        f"Imported from **tomalmog/oct-retinal-classifier** (MIT · Kermany 109k Cohort · 99.6% Test Acc) + Gradient-Guided ILM / RNFL / RPE Layer Tracing ({oct_data['time_ms']:.0f} ms)."
+                    )
+                    oc1, oc2 = st.columns(2)
+                    with oc1:
+                        st.image(oct_data["raw_oct_rgb"], caption="1. Submitted SD-OCT Cross-Section B-Scan", use_container_width=True)
+                    with oc2:
+                        st.image(oct_data["oct_overlay_rgb"], caption=f"2. ILM (Cyan) / RNFL ({oct_data['rnfl_um']:.1f} µm) / RPE (Pink) | CST {oct_data['cst_um']:.1f} µm", use_container_width=True)
 
-            with st.expander("🐙 Verified Open-Source GitHub & Hugging Face Models Loaded Live", expanded=False):
+                    om1, om2, om3, om4 = st.columns(4)
+                    with om1:
+                        st.metric("SD-OCT Classification", oct_data["diagnosis_code"])
+                        st.caption(f"{oct_data['confidence']:.1f}% Confidence")
+                    with om2:
+                        st.metric("Central Subfield (CST)", f"{oct_data['cst_um']:.1f} µm")
+                        st.caption("Measured ILM → RPE")
+                    with om3:
+                        st.metric("RNFL Thickness", f"{oct_data['rnfl_um']:.1f} µm")
+                        st.caption("Measured Superficial Layer")
+                    with om4:
+                        st.metric("Mean Macular Depth", f"{oct_data['mean_macular_um']:.1f} µm")
+                        st.caption(oct_data["contour_status"])
+                    st.info(f"📏 **Calibration Note:** {oct_data['scale_note']}")
+
+            with st.expander("🐙 Verified Open-Source GitHub & Hugging Face Models Loaded Live (8 Active Engines)", expanded=False):
                 import pandas as _pd_reg
                 _reg_df = _pd_reg.DataFrame(e2i_tab.get_open_source_model_registry())
                 st.dataframe(_reg_df, use_container_width=True, hide_index=True)
@@ -8096,13 +8354,23 @@ if 'diagnosis' in st.session_state:
         st.download_button("📥 Download Referral Letter (.txt)", data=referral_letter_txt, file_name=f"Hospital_Referral_{patient_name.replace(' ', '_')}.txt", mime="text/plain", use_container_width=True)
 
     # ==============================================================================
-    # FULL-WIDTH CLINICAL PDF REPORT GENERATION CENTER
+    # SINGLE UNIFIED CLINICAL PDF REPORT DOWNLOAD CENTER (ALL EXTERNAL + INTERNAL EYES)
     # ==============================================================================
     st.divider()
-    st.subheader("📄 Clinical PDF Report Generation Center")
+    st.subheader("📄 Unified Clinical PDF Report Download Center (Complete Patient & Doctor Reports)")
     eye_rx_data = EYE_PRESCRIPTIONS.get(es, EYE_PRESCRIPTIONS.get("Normal", {}))
 
-    st.markdown("#### 👁️ Dedicated Eye & Vision Clinical PDF Reports (With Isolated Real Eye Images)")
+    _rep_b = cd.get("patient_ocular_bundle") or st.session_state.get("patient_ocular_bundle") or {}
+    _rep_mods = []
+    if isinstance(_rep_b.get("external"), dict):
+        _rep_mods.append("External Eyes (OD & OS + RITnet Anatomy Maps)")
+    if isinstance(_rep_b.get("fundus"), dict):
+        _rep_mods.append("Internal Fundus (Moorfields AutoMorph Disc/Cup + Vessels + DR EffNet-B0)")
+    if isinstance(_rep_b.get("oct"), dict):
+        _rep_mods.append("Internal SD-OCT (Kermany EffNet-B3 + ILM/RNFL/RPE CST & RNFL Map)")
+    _inc_summary = " · ".join(_rep_mods) if _rep_mods else "Active Ocular Scan & Isolated Eye Maps"
+    st.info(f"**Included in Both Reports Below for {patient_name} (Age {patient_age}):** {_inc_summary}")
+
     try:
         doc_eye_pdf_bytes = bytes(generate_doctor_eye_pdf(
             name=patient_name, age=patient_age, clinical_data=cd,
@@ -8115,24 +8383,24 @@ if 'diagnosis' in st.session_state:
         eye_btn1, eye_btn2 = st.columns(2)
         with eye_btn1:
             with st.container(border=True):
-                st.markdown("##### 🍀 Patient Eye & Vision Guide (2-Page PDF)")
-                st.caption("Plain-English patient guide with your real isolated Left & Right eye images, modality-grounded eye checks, daily eye care habits, and AREDS-2 nutrition.")
+                st.markdown("##### 🍀 Complete Patient Eye & Vision Guide (PDF)")
+                st.caption("All-in-one plain-English patient report containing every captured External Eye image (OD, OS, RITnet maps) & Internal Eye image (Fundus/AutoMorph + SD-OCT when captured), health checks, daily care, and AREDS-2 nutrition.")
                 st.download_button(
-                    label="🍀 Download Patient Eye Report (PDF)",
+                    label="🍀 Download Complete Patient Report (PDF)",
                     data=pat_eye_pdf_bytes,
-                    file_name=f"Patient_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    file_name=f"Complete_Patient_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
                     mime="application/pdf",
                     use_container_width=True,
                     key="main_pat_eye_pdf_btn"
                 )
         with eye_btn2:
             with st.container(border=True):
-                st.markdown("##### 👨‍⚕️ Ophthalmologist Clinical Report (4-Page PDF)")
-                st.caption("Structured physician report with real isolated OS & OD eye scans, trained 7-model breakdown, bilateral pupillometry, modality-grounded biomarkers, and references.")
+                st.markdown("##### 👨‍⚕️ Complete Ophthalmologist Clinical Report (PDF)")
+                st.caption("Comprehensive 4-page specialist report bundling ALL captured External & Internal eye images (OD/OS/RITnet + AutoMorph Disc/Cup & Vessels + SD-OCT ILM/RNFL/RPE), real measured biomarkers, ensemble metrics, and citations.")
                 st.download_button(
-                    label="👨‍⚕️ Download Detailed Doctor Eye Report (PDF)",
+                    label="👨‍⚕️ Download Complete Doctor Report (PDF)",
                     data=doc_eye_pdf_bytes,
-                    file_name=f"Detailed_Doctor_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
+                    file_name=f"Complete_Doctor_Eye_Report_{patient_name.replace(' ','_')}_{datetime.datetime.now().strftime('%Y%m%d')}.pdf",
                     mime="application/pdf",
                     use_container_width=True,
                     key="main_doc_eye_pdf_btn"

@@ -39,6 +39,11 @@ def classify_ocular_modality(image: np.ndarray) -> str:
     if mean_val > 245.0 and std_val < 8.0:
         return "INVALID_EMPTY_FRAME"
 
+    h0, w0 = image.shape[:2]
+    if max(h0, w0) > 512:
+        _sc = 512.0 / float(max(h0, w0))
+        image = cv2.resize(image, (max(1, int(w0 * _sc)), max(1, int(h0 * _sc))), interpolation=cv2.INTER_AREA)
+
     h, w = image.shape[:2]
     # Check color channels
     if image.ndim == 2 or (image.ndim == 3 and np.allclose(image[:, :, 0], image[:, :, 1], atol=6)):
@@ -55,15 +60,32 @@ def classify_ocular_modality(image: np.ndarray) -> str:
         # Retinal fundus is characterized by profound red-orange dominance (r >> g >> b)
         # and circular FOV perimeter with dark background
         is_retinal_spectrum = (mean_r > 1.3 * mean_g) and (mean_g > 1.1 * mean_b) and (mean_b < 60.0)
-        
-        # Check for circular boundary
+        if is_retinal_spectrum:
+            return "POSTERIOR_RETINAL_FUNDUS"
+
+        # Pseudocolor or dark-vitreous clinical SD-OCT B-scan detection (checked BEFORE slow circle Hough!)
+        gray_m = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        if h >= 100 and w >= 100:
+            top_m = float(np.mean(gray_m[:int(h * 0.16), :]))
+            bot_m = float(np.mean(gray_m[int(h * 0.84):, :]))
+            mid_m = float(np.mean(gray_m[int(h * 0.22):int(h * 0.78), :]))
+            dark_frac_28 = float(np.mean(gray_m < 28))
+            dark_frac_48 = float(np.mean(gray_m < 48))
+            b_f, g_f, r_f = b.astype(np.float32), g.astype(np.float32), r.astype(np.float32)
+            cool_layer_frac = float(np.mean(((g_f > r_f + 12.0) | (b_f > r_f + 12.0)) & (gray_m > 35)))
+            is_dark_oct = (top_m < 38.0 and bot_m < 44.0 and mid_m > max(top_m, bot_m) * 1.30 + 8.0 and dark_frac_28 >= 0.30)
+            is_pseudo_oct = (top_m < 44.0 and mid_m > top_m * 1.35 and dark_frac_48 >= 0.42 and cool_layer_frac >= 0.10)
+            if is_dark_oct or is_pseudo_oct:
+                return "SD_OCT_SCAN"
+
+        # Fallback circular fundus boundary check
         try:
             from fundus_ddr_preprocess import detect_xyr
             found_circle, cx, cy, radius = detect_xyr(image)
         except Exception:
             found_circle = False
 
-        if is_retinal_spectrum or (found_circle and mean_r > mean_b * 1.4):
+        if found_circle and mean_r > mean_b * 1.4:
             return "POSTERIOR_RETINAL_FUNDUS"
 
     return "ANTERIOR_WEBCAM_EYE"
@@ -360,52 +382,6 @@ class CataractBlurValidator:
             "corrected_diagnosis": "Cataract Suspicion / Lens Opacity",
             "explanation": "Valid lens opacification confirmed with sharp surrounding ocular margins."
         }
-
-
-def classify_ocular_modality(image: np.ndarray) -> str:
-    """
-    Phase 6: Reality Check Modality Classifier.
-    Accurately classifies input as:
-      - 'ANTERIOR_WEBCAM_EYE' (Front of eye, eyelids, iris, pupil, lashes)
-      - 'POSTERIOR_RETINAL_FUNDUS' (Deep eye interior, orange retina, optic disc, vascular arcade)
-      - 'SD_OCT_SCAN' (Cross-sectional retinal tomography)
-      - 'INVALID_EMPTY_FRAME' (Black, unilluminated, lens-covered, or washed out)
-    """
-    if image is None or image.size == 0:
-        return "UNKNOWN"
-
-    mean_val = float(np.mean(image))
-    std_val = float(np.std(image))
-    if mean_val < 18.0 or (mean_val < 28.0 and std_val < 10.0):
-        return "INVALID_EMPTY_FRAME"
-    if mean_val > 245.0 and std_val < 8.0:
-        return "INVALID_EMPTY_FRAME"
-
-    h, w = image.shape[:2]
-    # Check color channels
-    if image.ndim == 2 or (image.ndim == 3 and np.allclose(image[:, :, 0], image[:, :, 1], atol=6)):
-        # Grayscale cross section -> High likelihood of OCT
-        if h > 100 and w > 100:
-            return "SD_OCT_SCAN"
-
-    if image.ndim == 3 and image.shape[2] == 3:
-        b, g, r = cv2.split(image)
-        mean_r = float(np.mean(r))
-        mean_g = float(np.mean(g))
-        mean_b = float(np.mean(b))
-
-        # Retinal fundus is characterized by profound red-orange dominance (r >> g >> b)
-        # and circular FOV perimeter with dark background
-        is_retinal_spectrum = (mean_r > 1.4 * mean_g) and (mean_g > 1.2 * mean_b) and (mean_b < 50.0)
-        
-        # Check for circular boundary
-        from fundus_ddr_preprocess import detect_xyr
-        found_circle, cx, cy, radius = detect_xyr(image)
-
-        if is_retinal_spectrum or (found_circle and mean_r > mean_b * 1.5):
-            return "POSTERIOR_RETINAL_FUNDUS"
-
-    return "ANTERIOR_WEBCAM_EYE"
 
 
 class AutoCaptureSelector:
