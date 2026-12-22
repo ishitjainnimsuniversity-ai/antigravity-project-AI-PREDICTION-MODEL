@@ -6603,20 +6603,34 @@ with col1:
             run_btn_txt = "🔬 Run Bilateral Eye Analysis (OD & OS)" if is_eye_scan else "🔬 Run Full Clinical Analysis"
             if st.button(run_btn_txt, use_container_width=True):
                 with st.spinner("⚕️ Running Clinical Analysis..."):
+                    # Preserve authentic physiological RGB spectrum on clinical fundus/OCT scans
+                    # (Gray-World white balance assumes neutral gray and would distort red-orange retinal fundus colorimetry!)
+                    _is_clinical_fundus_input = False
+                    try:
+                        from eye_hd_quality_gate import classify_ocular_modality as _pre_cls_mod
+                        _raw_mod_check = _pre_cls_mod(cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR))
+                        _is_clinical_fundus_input = _raw_mod_check in ("POSTERIOR_RETINAL_FUNDUS", "RETINAL_OCT_SLICE", "CLINICAL_FUNDUS_OR_OCT")
+                    except Exception:
+                        _is_clinical_fundus_input = False
+
                     processed_img = img
-                    if use_calibration:
-                        processed_img = correct_white_balance(img, custom_ref_rgb)
-                        st.session_state['calibrated_image'] = processed_img
+                    if not _is_clinical_fundus_input:
+                        if use_calibration:
+                            processed_img = correct_white_balance(img, custom_ref_rgb)
+                            st.session_state['calibrated_image'] = processed_img
+                        else:
+                            st.session_state.pop('calibrated_image', None)
+
+                        if use_clahe:
+                            processed_img = apply_clahe(processed_img)
+                            st.session_state['clahe_image'] = processed_img
+                        else:
+                            st.session_state.pop('clahe_image', None)
+
+                        processed_img = auto_clean_camera_lens(processed_img)
                     else:
                         st.session_state.pop('calibrated_image', None)
-
-                    if use_clahe:
-                        processed_img = apply_clahe(processed_img)
-                        st.session_state['clahe_image'] = processed_img
-                    else:
                         st.session_state.pop('clahe_image', None)
-
-                    processed_img = auto_clean_camera_lens(processed_img)
 
                     is_blurry = False
                     blur_score = 999.0
