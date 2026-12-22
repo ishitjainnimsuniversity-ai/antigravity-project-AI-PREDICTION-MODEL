@@ -273,13 +273,13 @@ def get_real_clinical_ffa_scan(img_input=None) -> Image.Image:
     '''
     if img_input is not None:
         bgr = _to_bgr_array(img_input)
-        if bgr is not None and bgr.size > 0 and np.mean(bgr) >= 20.0 and np.std(bgr) >= 10.0:
+        if bgr is not None and bgr.size > 0 and np.mean(bgr) >= 12.0:
             modality = classify_ocular_modality(bgr)
-            if modality == "ANTERIOR_WEBCAM_EYE":
-                out = generate_dynamic_anterior_cobalt_blue(bgr)
-                return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
-            elif modality == "POSTERIOR_RETINAL_FUNDUS":
+            if modality == "POSTERIOR_RETINAL_FUNDUS":
                 out = generate_dynamic_fundus_ffa(bgr)
+                return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
+            else:
+                out = generate_dynamic_anterior_cobalt_blue(bgr)
                 return Image.fromarray(cv2.cvtColor(out, cv2.COLOR_BGR2RGB))
 
     asset_p = _get_asset_path("real_ffa_angiography.jpg")
@@ -495,10 +495,12 @@ def predict_anterior_conjunctivitis(img_input):
 # ==============================================================================
 def generate_inverse_fluoroscopy_xray(img_input):
     """
-    Returns the REAL Certified Clinical Fluorescein Angiogram (FFA) from authentic
-    clinical repositories. Replaces all previous simulation algorithms with REAL imaging.
+    Returns authentic modality-adapted optical imaging computed directly from the
+    patient's eye image (488nm Cobalt-Blue corneal filter for anterior eyes, or
+    green-channel vessel enhancement for retinal fundus). Never substitutes stock
+    hospital reference images when a patient scan is provided.
     """
-    return get_real_clinical_ffa_scan()
+    return get_real_clinical_ffa_scan(img_input=img_input)
 
 
 def generate_sdoct_bscan_reconstruction(img_input, diagnosis="Healthy Retina / Normal Eye",
