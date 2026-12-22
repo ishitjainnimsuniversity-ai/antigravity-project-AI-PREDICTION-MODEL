@@ -4801,6 +4801,123 @@ def generate_simple_pdf(name, age, prediction, clinical_data, age_focus,
                 pass
 
 
+def _append_spectral_reference_page(pdf, name, eye_pil, redfree_path, save_fn, bg_page, border_color, title_color, bg_card, text_color, footer_color, footer_txt, patient_friendly=False):
+    """
+    Adds one fully-labeled page with (A) three filters computed on the patient's REAL eye image and
+    (B) two clearly-labeled educational hospital reference scans (FFA & SD-OCT) that are NEVER
+    presented as the patient's own scans. Zero fabricated patient values.
+    """
+    import cv2 as _cv
+    pdf.add_page()
+    pdf.set_fill_color(*bg_page)
+    pdf.rect(0, 0, 210, 297, 'F')
+    pdf.set_draw_color(*border_color)
+    pdf.rect(5, 5, 200, 287)
+    pdf.set_fill_color(*title_color)
+    pdf.rect(7, 7, 196, 15, 'F')
+    pdf.set_xy(10, 10)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", 'B', 11.0)
+    _ttl = "MY EYE FILTERS & REFERENCE SCANS EXPLAINED" if patient_friendly else "OPTICAL FILTER & REFERENCE IMAGING ATLAS"
+    pdf.cell(0, 7, fit_pdf_text(pdf, f"{_ttl} - {name.upper()}", 190), align='C', ln=1)
+
+    # ---- A: filters computed on the patient's real eye ----
+    rgb = np.array(eye_pil.convert("RGB"))
+    g = rgb[:, :, 1]
+    g_eq = _cv.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8)).apply(g)
+    g_inv = 255 - g_eq
+    green_inv_rgb = _cv.cvtColor(g_inv, _cv.COLOR_GRAY2RGB)
+    p_src = save_fn(eye_pil, "atlas_src")
+    p_gin = save_fn(green_inv_rgb, "atlas_gin")
+
+    pdf.set_xy(10, 25)
+    pdf.set_fill_color(*title_color)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", 'B', 8.4)
+    pdf.cell(190, 5.8, " A. COMPUTED ON YOUR REAL EYE IMAGE (SAME SOURCE PHOTO FOR ALL THREE FILTERS)", ln=1, fill=True)
+    y_a = 33.0
+    items_a = [
+        (p_src, "Source: Your Real Eye Photo"),
+        (p_gin, "1. Green-Channel Vessel Map"),
+        (redfree_path, "3. 540nm Red-Free Exam"),
+    ]
+    xs = [12.0, 76.0, 140.0]
+    for x0, (pth, cap) in zip(xs, items_a):
+        pdf.set_draw_color(*border_color)
+        pdf.rect(x0 - 0.4, y_a - 0.4, 58.8, 40.8)
+        pdf.image(pth, x=x0, y=y_a, w=58.0, h=40.0)
+        pdf.set_xy(x0, y_a + 40.8)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 6.8)
+        pdf.cell(58.0, 4.0, fit_pdf_text(pdf, cap, 58.0), align='C')
+
+    # ---- B: educational hospital references (NOT patient scans) ----
+    ref_ffa = ref_oct = None
+    try:
+        import retinal_xray_oct_engine as _rx
+        ref_ffa = _rx.get_real_clinical_ffa_scan()
+        ref_oct = _rx.get_real_clinical_oct_bscan()
+    except Exception:
+        pass
+    y_b_hdr = y_a + 48.0
+    pdf.set_xy(10, y_b_hdr)
+    pdf.set_fill_color(*title_color)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", 'B', 8.4)
+    pdf.cell(190, 5.8, " B. HOSPITAL REFERENCE SCANS - EDUCATIONAL ONLY (NOT YOUR SCANS)", ln=1, fill=True)
+    y_b = y_b_hdr + 8.0
+    if ref_ffa is not None:
+        pdf.set_draw_color(*border_color)
+        pdf.rect(11.6, y_b - 0.4, 88.8, 54.8)
+        pdf.image(save_fn(ref_ffa, "atlas_ffa"), x=12.0, y=y_b, w=88.0, h=54.0)
+        pdf.set_xy(12.0, y_b + 54.8)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 6.8)
+        pdf.cell(88.0, 4.0, "4. Fundus Fluorescein Angiogram (Reference)", align='C')
+    if ref_oct is not None:
+        pdf.set_draw_color(*border_color)
+        pdf.rect(106.6, y_b - 0.4, 88.8, 54.8)
+        pdf.image(save_fn(ref_oct, "atlas_oct"), x=107.0, y=y_b, w=88.0, h=54.0)
+        pdf.set_xy(107.0, y_b + 54.8)
+        pdf.set_text_color(*text_color)
+        pdf.set_font("Helvetica", 'B', 6.8)
+        pdf.cell(88.0, 4.0, "2. SD-OCT B-Scan (Reference)", align='C')
+
+    # ---- C: explanations ----
+    y_c = y_b + 62.0
+    pdf.set_xy(10, y_c)
+    pdf.set_fill_color(*title_color)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", 'B', 8.4)
+    pdf.cell(190, 5.8, " C. WHAT EACH IMAGE IS AND HOW HONESTLY IT IS PRODUCED", ln=1, fill=True)
+    bx = pdf.get_y() + 0.8
+    pdf.set_fill_color(*bg_card)
+    pdf.rect(10, bx, 190, 66.0, 'F')
+    pdf.set_draw_color(*border_color)
+    pdf.rect(10, bx, 190, 66.0)
+    pdf.set_xy(13, bx + 1.8)
+    pdf.set_text_color(*text_color)
+    pdf.set_font("Helvetica", '', 7.3)
+    pdf.multi_cell(184, 3.6, (
+        "1. GREEN-CHANNEL MICROVASCULAR CONTRAST MAP (computed on your photo): isolates the green color channel of your eye photograph, "
+        "applies local contrast enhancement and inverts it so blood vessels appear dark and sharp. It uses no dye and is an image filter, "
+        "not an angiogram.\n"
+        "2. HOSPITAL REFERENCE SD-OCT B-SCAN (reference, not yours): a sample cross-section from an optical coherence tomography machine "
+        "shown only to illustrate what an in-person depth scan looks like. A normal camera photo cannot produce a real OCT. If you upload a real "
+        "SD-OCT in the app, its measured CST and RNFL appear in the report instead.\n"
+        "3. 540nm RED-FREE EXAM (computed on your photo): a green-light style monochrome filter. Hemoglobin absorbs green light strongly, so "
+        "vessels and (on a fundus photo) nerve-fiber striations stand out. This is a digital filter on your image, not a separate exam.\n"
+        "4. FUNDUS FLUORESCEIN ANGIOGRAM (reference, not yours): a sample hospital angiogram, where dye is injected into a vein and the retina "
+        "is photographed as it lights up. It cannot be created from a photo; it is shown for education only.\n\n"
+        "SAFETY: Images in Section A are derived only from your own photo. Images in Section B are labeled stock references and carry no "
+        "measurements about you. No diagnosis is made from them."
+    ))
+    pdf.set_y(282)
+    pdf.set_font("Helvetica", 'I', 7.2)
+    pdf.set_text_color(*footer_color)
+    pdf.cell(0, 4, footer_txt, align='C', ln=1)
+
+
 def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, fallback_img, theme="Clinical Lab Blue"):
     """
     Generates a Dedicated 3-Page Unfiltered Ophthalmologist & Retinal Specialist PDF Report
@@ -5914,7 +6031,13 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.0)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI OPHTHALMIC PHYSICIAN REPORT | Patient: {name} | Page 3 of 4 | Real-Dataset Validated AI Decision Support (Specialist Review Advised)", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI OPHTHALMIC PHYSICIAN REPORT | Patient: {name} | Page 3 of 5 | Real-Dataset Validated AI Decision Support (Specialist Review Advised)", align='C', ln=1)
+
+        _append_spectral_reference_page(
+            pdf, name, primary_eye_pil, p_orbital_xray, save_tmp_pil,
+            bg_page, border_color, title_color, bg_card, text_color, footer_color,
+            f"VISION-AI OPHTHALMIC PHYSICIAN REPORT | Patient: {name} | Page 4 of 5 | Optical Filters & Reference Imaging Atlas",
+        )
 
         # ==============================================================================
         # PAGE 4: INBUILT SCIENTIFIC RESEARCH PAPERS & CITATIONS (FOR RESEARCH MANUSCRIPT)
@@ -5978,7 +6101,7 @@ def generate_doctor_eye_pdf(name, age, clinical_data, eye_status, retina_score, 
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.0)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI OPHTHALMIC PHYSICIAN REPORT | Patient: {name} | Page 4 of 4 | Inbuilt Peer-Reviewed Scientific Bibliography & Research Grounding", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI OPHTHALMIC PHYSICIAN REPORT | Patient: {name} | Page 5 of 5 | Inbuilt Peer-Reviewed Scientific Bibliography & Research Grounding", align='C', ln=1)
 
         out = pdf.output()
         if isinstance(out, str):
@@ -6527,7 +6650,7 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 1 of 3 | Real Unfiltered Eye Scan & Simple Guide", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 1 of 4 | Real Unfiltered Eye Scan & Simple Guide", align='C', ln=1)
 
         # ==========================================
         # PAGE 2: ALL 12 EYE BIOMARKERS IN SIMPLE WORDS, DAILY HABITS & EYE NUTRITION
@@ -6725,7 +6848,7 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 2 of 3 | 12 Unfiltered Eye Measurements & Care Plan", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 2 of 4 | 12 Unfiltered Eye Measurements & Care Plan", align='C', ln=1)
 
         # ==========================================
         # PAGE 3: MY OPTICAL SIGNAL LAB & AI ENSEMBLE VERIFICATION REPORT
@@ -6902,7 +7025,14 @@ def generate_patient_eye_pdf(name, age, clinical_data, eye_status, retina_score,
         pdf.set_y(282)
         pdf.set_font("Helvetica", 'I', 7.2)
         pdf.set_text_color(*footer_color)
-        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 3 of 3 | Optical Signal Lab & Spectral Photometry Report", align='C', ln=1)
+        pdf.cell(0, 4, f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 3 of 4 | Optical Signal Lab & Spectral Photometry Report", align='C', ln=1)
+
+        _append_spectral_reference_page(
+            pdf, name, primary_eye_pil, p_orbital_xray, save_tmp_pil,
+            bg_page, border_color, title_color, bg_card, text_color, footer_color,
+            f"VISION-AI PATIENT EYE GUIDE | Patient: {name} | Page 4 of 4 | My Eye Filters & Reference Scans Explained",
+            patient_friendly=True,
+        )
 
         out = pdf.output()
         if isinstance(out, str):
