@@ -72,6 +72,7 @@ _AUTOMORPH_VS_PATH = os.path.join(_MODELS_DIR, "automorph_vessel.onnx")
 _AUTOMORPH_AV_PATH = os.path.join(_MODELS_DIR, "automorph_av.onnx")
 _AUTOMORPH_QUAL_PATH = os.path.join(_MODELS_DIR, "automorph_quality.onnx")
 _DR_EFFNET_PATH = os.path.join(_MODELS_DIR, "fundus_dr_effnet_b0.onnx")
+_GLAUCOMA_SWINV2_PATH = os.path.join(_MODELS_DIR, "glaucoma_swinv2_tiny.onnx")
 _OCT_EFFNET_PATH = os.path.join(_MODELS_DIR, "oct_retinal_effnet_b3.onnx")
 
 _AUTOMORPH_HF_URLS = {
@@ -220,6 +221,14 @@ def get_open_source_model_registry() -> list:
             "Active": ORT_AVAILABLE and os.path.exists(_DR_EFFNET_PATH),
         },
         {
+            "Model": "Glaucoma SwinV2-Tiny Transformer (REFUGE)",
+            "Repository": "huggingface.co/pamixsun/swinv2_tiny_for_glaucoma_classification",
+            "License": "Apache-2.0",
+            "Format & Size": f"ONNX ({_sz(_GLAUCOMA_SWINV2_PATH, '54.47 MB')})",
+            "Clinical Task": "REFUGE Fundus Glaucoma vs Non-Glaucoma Vision Transformer (512x512)",
+            "Active": ORT_AVAILABLE and os.path.exists(_GLAUCOMA_SWINV2_PATH),
+        },
+        {
             "Model": "SD-OCT Retinal Classifier (EfficientNet-B3)",
             "Repository": "huggingface.co/tomalmog/oct-retinal-classifier",
             "License": "MIT",
@@ -242,6 +251,65 @@ def get_open_source_model_registry() -> list:
             "Format & Size": "Scikit-Learn (AUROC 0.955 / 0.864)",
             "Clinical Task": "Anterior Hyperemia, Cataract, Keratitis, Pterygium & Nevus",
             "Active": True,
+        },
+    ]
+
+
+def get_indian_retinal_benchmarks_registry() -> list:
+    """
+    Transparent registry of verified, de-identified PUBLIC Indian retinal imaging
+    benchmarks and Indian-trained open-source repositories/models.
+    Raw multi-GB patient image datasets are NOT committed to this public code repo;
+    links point to their official open-access sources and licenses.
+    """
+    return [
+        {
+            "Cohort / Repo": "IDRiD (Indian Diabetic Retinopathy Image Dataset)",
+            "Origin (India)": "Eye Clinic, Nanded, Maharashtra",
+            "Scans & Scope": "516 fundus scans · DR (0–4), DME (0–2), pixel lesions, disc/fovea",
+            "License": "CC-BY-4.0",
+            "Source URL": "https://doi.org/10.3390/data3030025",
+            "Integration Status": "Trained inside live ClementP FundusDRGrading EffNet-B0 ONNX",
+        },
+        {
+            "Cohort / Repo": "RFMiD (Retinal Fundus Multi-Disease Dataset)",
+            "Origin (India)": "Maharashtra multi-camera clinical centers",
+            "Scans & Scope": "3,200 fundus scans · 46 retinal diseases (DR, AMD, Glaucoma, etc.)",
+            "License": "CC-BY-4.0",
+            "Source URL": "https://huggingface.co/datasets/ctmedtech/RFMID",
+            "Integration Status": "Indexed reference benchmark (raw images kept out of git)",
+        },
+        {
+            "Cohort / Repo": "Drishti-GS (Optic Nerve Head Glaucoma)",
+            "Origin (India)": "Aravind Eye Hospital, Madurai, Tamil Nadu",
+            "Scans & Scope": "101 fundus scans · Expert optic disc & cup contours + glaucoma labels",
+            "License": "Academic / Research",
+            "Source URL": "https://doi.org/10.1109/ISBI.2014.6867807",
+            "Integration Status": "vCDR glaucoma calibration reference (AutoMorph W-Net x8)",
+        },
+        {
+            "Cohort / Repo": "Catacomp-104 (Cataract Surgery Video/Frames)",
+            "Origin (India)": "Sankara Eye Hospital, India",
+            "Scans & Scope": "104 surgical cataract cases for anterior/lens AI benchmarking",
+            "License": "See HF Dataset Card",
+            "Source URL": "https://huggingface.co/datasets/SankaraEyeHospital/Catacomp-104",
+            "Integration Status": "Indexed anterior/cataract benchmark (no raw video bundled)",
+        },
+        {
+            "Cohort / Repo": "BEBC-MIA/Retinal-lesion-Segmentation",
+            "Origin (India)": "India / Open Source",
+            "Scans & Scope": "IDRiD retinal lesion segmentation pipeline (exudates/hemorrhages)",
+            "License": "MIT",
+            "Source URL": "https://github.com/BEBC-MIA/Retinal-lesion-Segmentation",
+            "Integration Status": "Verified MIT reference repo (training code only)",
+        },
+        {
+            "Cohort / Repo": "tysirai/UrFound-IDRiD-DR & UrFound-RFMiD-Risk",
+            "Origin (India)": "HF Open Benchmarks on Indian Cohorts",
+            "Scans & Scope": "IDRiD DR (QWK 0.67) & RFMiD multi-disease risk (AUROC 98.28%)",
+            "License": "MIT (weights/code), CC-BY-4.0 (data)",
+            "Source URL": "https://huggingface.co/tysirai/UrFound-RFMiD-Risk",
+            "Integration Status": "Verified Indian-cohort linear probes (HF hosted)",
         },
     ]
 
@@ -1106,9 +1174,10 @@ def analyze_fundus_automorph_onnx(fundus_rgb: np.ndarray) -> Dict[str, Any]:
         except Exception:
             pass
 
-    # ---- 5. ClementP DR Grading (EfficientNet-B0 MIT) + Shifaa 4-Class Eye Disease CNN (MIT) ----
+    # ---- 5. ClementP DR Grading (EfficientNet-B0 MIT) + Shifaa 4-Class Eye Disease CNN (MIT) + SwinV2 Glaucoma (Apache-2.0) ----
     dr_cnn = analyze_fundus_dr_onnx(rgb)
     shifaa_cnn = analyze_shifaa_eye_disease_onnx(rgb)
+    glaucoma_swinv2 = analyze_fundus_glaucoma_swinv2_onnx(rgb)
 
     if vcdr >= 0.65:
         internal_cup_dilation = f"Marked Optic Cup Dilation / Excavation (vCDR {vcdr:.2f})"
@@ -1164,6 +1233,7 @@ def analyze_fundus_automorph_onnx(fundus_rgb: np.ndarray) -> Dict[str, Any]:
         "vessel_complexity_idx": vessel_complexity_idx,
         "dr_cnn": dr_cnn,
         "shifaa_cnn": shifaa_cnn,
+        "glaucoma_swinv2": glaucoma_swinv2,
         "disc_cup_overlay_rgb": dc_overlay,
         "vessel_overlay_rgb": vs_overlay,
         "av_overlay_rgb": av_overlay,
@@ -1172,6 +1242,38 @@ def analyze_fundus_automorph_onnx(fundus_rgb: np.ndarray) -> Dict[str, Any]:
         "time_ms": elapsed_ms,
     })
     return res
+
+
+def analyze_fundus_glaucoma_swinv2_onnx(fundus_rgb: np.ndarray) -> Dict[str, Any]:
+    """
+    Runs the imported Apache-2.0 SwinV2-Tiny Vision Transformer ONNX model
+    (pamixsun/swinv2_tiny_for_glaucoma_classification, fine-tuned on REFUGE 512x512)
+    for binary fundus glaucoma screening alongside AutoMorph W-Net vCDR.
+    """
+    t0 = time.perf_counter()
+    sess = _get_ort_session("glaucoma_swinv2", _GLAUCOMA_SWINV2_PATH)
+    if sess is None or cv2 is None:
+        return {"success": False, "reason": "Glaucoma SwinV2 ONNX unavailable."}
+    try:
+        rgb = _ensure_rgb(fundus_rgb)
+        r512 = cv2.resize(rgb, (512, 512), interpolation=cv2.INTER_CUBIC).astype(np.float32) / 255.0
+        inp = ((np.transpose(r512, (2, 0, 1))[None, ...] - _IMAGENET_MEAN) / _IMAGENET_STD).astype(np.float32)
+        logits = sess.run(None, {sess.get_inputs()[0].name: inp})[0][0]
+        e = np.exp(logits - np.max(logits))
+        probs = e / np.sum(e)
+        classes = ["Non-glaucoma", "Glaucoma"]
+        top_i = int(np.argmax(probs))
+        return {
+            "success": True,
+            "model_name": "pamixsun/swinv2_tiny_for_glaucoma_classification (Apache-2.0 · REFUGE)",
+            "diagnosis": classes[top_i],
+            "glaucoma_prob_pct": round(float(probs[1]) * 100.0, 1),
+            "confidence": round(float(probs[top_i]) * 100.0, 1),
+            "probabilities": {"Non-glaucoma": round(float(probs[0]) * 100.0, 1), "Glaucoma": round(float(probs[1]) * 100.0, 1)},
+            "time_ms": round((time.perf_counter() - t0) * 1000.0, 1),
+        }
+    except Exception as e:
+        return {"success": False, "reason": str(e)}
 
 
 def analyze_oct_bscan_onnx(oct_rgb: np.ndarray) -> Dict[str, Any]:

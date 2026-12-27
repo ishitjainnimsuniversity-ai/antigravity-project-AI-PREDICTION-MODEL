@@ -8594,6 +8594,7 @@ if 'diagnosis' in st.session_state:
 
                     _dr_tab = am_data.get("dr_cnn") or {}
                     _sh_tab = am_data.get("shifaa_cnn") or {}
+                    _sw_tab = am_data.get("glaucoma_swinv2") or {}
                     am_m1, am_m2, am_m3, am_m4 = st.columns(4)
                     with am_m1:
                         st.metric("Internal Cup Dilation (vCDR)", f"{float(am_data.get('vcdr', 0.0)):.3f}")
@@ -8609,6 +8610,7 @@ if 'diagnosis' in st.session_state:
                         st.caption(f"M1 Quality: {am_data.get('fundus_quality_grade', 'Good')} ({float(am_data.get('fundus_quality_conf', 0.0)):.0f}%)")
                     st.success(
                         f"🩺 **Internal Retinal & Dilation Assessment:** {am_data.get('glaucoma_tier', 'Evaluated')}"
+                        + (f" | **SwinV2 Glaucoma (REFUGE):** {_sw_tab.get('diagnosis')} ({float(_sw_tab.get('glaucoma_prob_pct', 0.0)):.1f}% risk)" if _sw_tab.get("success") else "")
                         + (f" | **Internal A/V:** {am_data.get('internal_vascular_dilation', '')}" if am_data.get("av_active") else "")
                         + (f" | **ClementP DR:** {_dr_tab['dr_stage']} ({float(_dr_tab.get('referable_dr_prob_pct', 0.0)):.1f}%)" if _dr_tab.get("success") else "")
                     )
@@ -8647,12 +8649,17 @@ if 'diagnosis' in st.session_state:
         except Exception as _oct_ui_err:
             st.warning(f"SD-OCT Lab notice: {_oct_ui_err}")
 
-        # 4) Transparent Global Open-Source Model Inventory (10 Active ONNX Engines + Clinical Suites)
+        # 4) Transparent Global Open-Source Model Inventory (11 Active ONNX Engines + Clinical Suites)
         try:
-            with st.expander("🐙 Verified Global Open-Source GitHub & Hugging Face Models Loaded Live (10 Active ONNX Engines + 3 Clinical Suites)", expanded=False):
+            with st.expander("🐙 Verified Global Open-Source GitHub & Hugging Face Models Loaded Live (11 Active ONNX Engines + 3 Clinical Suites)", expanded=False):
                 import pandas as _pd_reg
                 _reg_df = _pd_reg.DataFrame(e2i_tab.get_open_source_model_registry())
                 st.dataframe(_reg_df, use_container_width=True, hide_index=True)
+            with st.expander("🇮🇳 Verified Public Indian Retinal Benchmarks & Open-Source Repositories (IDRiD, RFMiD, Drishti-GS, Catacomp-104)", expanded=False):
+                import pandas as _pd_ind
+                _ind_df = _pd_ind.DataFrame(e2i_tab.get_indian_retinal_benchmarks_registry())
+                st.caption("De-identified public Indian cohorts & open-source models indexed transparently. Raw multi-GB patient image datasets are never committed to this public code repo.")
+                st.dataframe(_ind_df, use_container_width=True, hide_index=True)
         except Exception as _reg_ui_err:
             st.warning(f"Model Registry notice: {_reg_ui_err}")
 
